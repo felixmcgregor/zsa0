@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk" InitialTargets="RefuseToTouchEC2025">
+
+  <!--
+    Golden-data generator for the Rust engine primitives (System.Random, MapGenerator, AStar);
+    see the header of Program.cs. It references the UNMODIFIED EC2025 engine projects.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The EC2025 checkout sits next to the zsa0 checkout; override with -p:EC2025Dir=... -->
+    <EC2025Dir Condition="'$(EC2025Dir)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../../../../../EC2025'))</EC2025Dir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(EC2025Dir)/Domain/Zooscape.Domain.csproj" />
+    <ProjectReference Include="$(EC2025Dir)/MapGenerator/MapGenerator.csproj" />
+  </ItemGroup>
+
+  <!--
+    Building the referenced EC2025 projects the default way writes bin/obj into the EC2025
+    checkout, and their Husky target installs git hooks there. Refuse to do anything (this is an
+    InitialTarget, so it runs before restore walks into the referenced projects) unless both are
+    switched off.
+  -->
+  <Target Name="RefuseToTouchEC2025"
+          Condition="'$(UseArtifactsOutput)' != 'true' Or '$(HUSKY)' != '0'">
+    <Error Text="Build with HUSKY=0 in the environment and with the artifacts-path option pointing outside EC2025 (see Program.cs); otherwise the EC2025 checkout would be modified." />
+  </Target>
+
+</Project>

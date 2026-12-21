@@ -1,0 +1,18 @@
+{
+  "MaxTicks": 1000,
+  "PowerUps": {
+    "SpawnInterval": {"Mean": 5, "StdDev": 1.5, "Min": 2, "Max": 8},
+    "DistanceFromPlayers": 4,
+    "DistanceFromOtherPowerUps": 3
+  },
+  "Zookeepers": {
+    "SpawnInterval": {"Mean": 30, "StdDev": 5, "Min": 20, "Max": 40},
+    "Max": 6
+  },
+  "PelletRespawn": {
+    "SpawnInterval": {"Mean": 20, "StdDev": 5, "Min": 10, "Max": 30}
+  },
+  "Obstacles": {
+    "SpawnInterval": {"Mean": 8, "StdDev": 2.5, "Min": 3, "Max": 13}
+  }
+}

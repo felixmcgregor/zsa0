@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{TITLE}}</title>
+<style>
+/*{{CSS}}*/
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <h1>{{TITLE}}</h1>
+    <span class="meta" id="meta"></span>
+    <span class="quiet keys-hint">Space play/pause &middot; &larr; &rarr; step &middot; Shift+&larr; &rarr; 20 ticks &middot; &uarr; &darr; speed &middot; N P next/previous event</span>
+    <button type="button" id="theme" title="Colours: follow the system, light, or dark">Theme: auto</button>
+  </header>
+
+  <section class="board-wrap" id="board-wrap">
+    <canvas id="board" aria-label="Game board"></canvas>
+  </section>
+
+  <aside class="side">
+    <table class="scores" id="scores">
+      <colgroup>
+        <col class="c-mark"><col><col class="c-place"><col class="c-score"><col class="c-spark">
+        <col class="c-captured"><col class="c-streak" id="streak-col"><col class="c-held"><col class="c-effect">
+      </colgroup>
+      <thead>
+        <tr>
+          <th></th>
+          <th class="left">Bot</th>
+          <th>Place</th>
+          <th>Score</th>
+          <th class="left" id="spark-head">Per tick, last 100</th>
+          <th>Captured</th>
+          <th id="streak-head">Streak</th>
+          <th class="left">Holding</th>
+          <th class="left">In effect</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <ul class="legend" aria-label="Board legend">
+      <li><span class="mark disc a0">0</span>animal</li>
+      <li><span class="mark keeper">Z</span>zookeeper, dashed line to its target</li>
+      <li><span class="mark tile">P</span>power pellet</li>
+      <li><span class="mark tile">C</span>chameleon cloak</li>
+      <li><span class="mark tile">S</span>scavenger</li>
+      <li><span class="mark tile">J</span>big moose juice</li>
+      <li><span class="mark disc a0 holding">0</span>holding a power-up</li>
+      <li><span class="mark disc a0 ring">0</span>power-up in effect</li>
+      <li><span class="mark disc a0 cloaked">0</span>cloaked</li>
+      <li><span class="mark reach"></span>scavenger reach</li>
+      <li><span class="mark cage"></span>cage</li>
+      <li><span class="mark cage keeper-spawn"></span>zookeeper spawn</li>
+      <li><span class="mark cross">&times;</span>capture</li>
+    </ul>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2 id="chart-title">Score</h2>
+        <div class="segmented" role="group" aria-label="Chart">
+          <button type="button" data-chart="score" aria-pressed="true">Score</button>
+          <button type="button" data-chart="mean" aria-pressed="false">Against the average</button>
+          <button type="button" data-chart="gain" aria-pressed="false">Gained in 20 ticks</button>
+        </div>
+      </div>
+      <ul class="keys" id="chart-keys"></ul>
+      <div class="chart-box" id="chart-box"><canvas id="chart" aria-label="Score chart"></canvas></div>
+    </section>
+
+    <section class="panel" id="notes-panel" hidden>
+      <h2>Bot notes</h2>
+      <div id="notes"></div>
+    </section>
+
+    <section class="panel" id="engine-panel" hidden>
+      <h2>Engine state</h2>
+      <div id="engine"></div>
+    </section>
+
+    <details class="panel" id="settings-panel" hidden>
+      <summary>Game settings</summary>
+      <pre id="settings"></pre>
+    </details>
+  </aside>
+
+  <footer class="bottom">
+    <div class="transport">
+      <div class="buttons">
+        <button type="button" id="b-first" title="First tick (Home)">Start</button>
+        <button type="button" id="b-back20" title="Back 20 ticks (Shift+Left)">&minus;20</button>
+        <button type="button" id="b-back1" title="Back 1 tick (Left)">&minus;1</button>
+        <button type="button" id="b-play" class="primary" title="Play or pause (Space)">Play</button>
+        <button type="button" id="b-fwd1" title="Forward 1 tick (Right)">+1</button>
+        <button type="button" id="b-fwd20" title="Forward 20 ticks (Shift+Right)">+20</button>
+        <button type="button" id="b-last" title="Last tick (End)">End</button>
+      </div>
+      <label>Speed
+        <select id="speed" title="Playback speed; 1&times; is 200 ms per tick (Up/Down)"></select>
+      </label>
+      <label>Tick
+        <input type="number" id="tickbox" inputmode="numeric">
+        <span class="quiet" id="tick-total"></span>
+      </label>
+      <div class="buttons">
+        <button type="button" id="b-prev-event" title="Previous event (P)">Previous event</button>
+        <button type="button" id="b-next-event" title="Next event (N)">Next event</button>
+      </div>
+      <ul class="legend inline" aria-label="Timeline legend">
+        <li><span class="mark span"></span>power-up in effect</li>
+        <li><span class="mark pick"></span>picked up</li>
+        <li><span class="mark cross">&times;</span>captured</li>
+        <li><span class="mark keeper small"></span>zookeeper appears</li>
+      </ul>
+    </div>
+    <div class="timeline" id="timeline">
+      <div class="lane-labels" id="lane-labels"></div>
+      <div class="track" id="track">
+        <input type="range" id="scrub" min="0" max="0" step="1" value="0" aria-label="Tick">
+        <canvas id="lanes" aria-label="Events over time"></canvas>
+        <div id="playhead"></div>
+      </div>
+    </div>
+  </footer>
+</div>
+<div class="tip" id="tip" hidden></div>
+<script id="replay-data" type="application/json">{{DATA}}</script>
+<script>
+/*{{JS}}*/
+</script>
+</body>
+</html>

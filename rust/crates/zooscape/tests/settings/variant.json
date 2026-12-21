@@ -1,0 +1,19 @@
+{
+  "WorldMap": "generate:25|4|0.3|0.7",
+  "MaxTicks": 900,
+  "NumberOfBots": 3,
+  "CommandQueueSize": 2,
+  "TicksBetweenZookeeperRetarget": 7,
+  "PowerUps": {
+    "SpawnInterval": {"Mean": 8, "StdDev": 2, "Min": 3, "Max": 13},
+    "DistanceFromPlayers": 3,
+    "DistanceFromOtherPowerUps": 4,
+    "Types": {
+      "Scavenger": {"RarityWeight": 0}
+    }
+  },
+  "Zookeepers": {
+    "SpawnInterval": {"Mean": 50, "StdDev": 10, "Min": 30, "Max": 70},
+    "Max": 5
+  }
+}

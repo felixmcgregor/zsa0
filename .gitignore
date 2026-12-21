@@ -13,3 +13,15 @@ solver/
 *.db
 *.log
 *.pkl
+
+# dotnet
+bin/
+obj/
+
+# generated run artefacts
+runs/
+dotnet/out/
+dotnet/artifacts/
+
+# per-agent cargo target dirs
+rust/target-*/

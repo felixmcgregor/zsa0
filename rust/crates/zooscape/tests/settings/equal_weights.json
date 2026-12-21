@@ -1,0 +1,14 @@
+{
+  "MaxTicks": 1200,
+  "PowerUps": {
+    "SpawnInterval": {"Mean": 10, "StdDev": 3, "Min": 3, "Max": 17},
+    "DistanceFromPlayers": 5,
+    "DistanceFromOtherPowerUps": 7,
+    "Types": {
+      "PowerPellet": {"RarityWeight": 5},
+      "ChameleonCloak": {"RarityWeight": 5},
+      "Scavenger": {"RarityWeight": 5},
+      "BigMooseJuice": {"RarityWeight": 5}
+    }
+  }
+}

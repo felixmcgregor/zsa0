@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The engine's ReferenceBot (EC2025/ReferenceBot), compiled from its own unmodified sources
+       (linked, not copied) together with a stdio front end (docs/BOT_PROTOCOL.md) that replaces
+       its SignalR Program.cs. TargetFramework / ImplicitUsings / Nullable mirror the bot's
+       ReferenceBot.csproj: its sources rely on implicit usings. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>RefBridge</AssemblyName>
+    <RootNamespace>RefBridge</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <BotDir Condition="'$(BotDir)' == ''">$(MSBuildThisFileDirectory)../../../EC2025/ReferenceBot</BotDir>
+    <!-- Warnings the bot's own sources raise; they cannot be fixed without editing them.
+         -p:BridgeWarnings=true shows them again. -->
+    <NoWarn Condition="'$(BridgeWarnings)' != 'true'">$(NoWarn);CS8618</NoWarn>
+  </PropertyGroup>
+
+  <!-- The SignalR / Configuration packages of ReferenceBot.csproj are only used by its
+       Program.cs, which is not compiled here; the rest needs nothing beyond the shared framework. -->
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="$(BotDir)/Services/*.cs" Link="ReferenceBot/Services/%(Filename)%(Extension)" />
+    <Compile Include="$(BotDir)/Models/*.cs" Link="ReferenceBot/Models/%(Filename)%(Extension)" />
+    <Compile Include="$(BotDir)/Enums/*.cs" Link="ReferenceBot/Enums/%(Filename)%(Extension)" />
+    <Compile Include="$(BotDir)/ValueObjects/*.cs" Link="ReferenceBot/ValueObjects/%(Filename)%(Extension)" />
+    <Compile Include="$(BotDir)/Algorithms/DataStructures/*.cs" Link="ReferenceBot/Algorithms/DataStructures/%(Filename)%(Extension)" />
+    <Compile Include="$(BotDir)/Algorithms/Pathfinding/*.cs" Link="ReferenceBot/Algorithms/Pathfinding/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Target Name="CheckBotDir" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('$(BotDir)/Services/BotService.cs')"
+           Text="ReferenceBot sources not found in '$(BotDir)'. Pass -p:BotDir=&lt;path to EC2025/ReferenceBot&gt;." />
+  </Target>
+
+</Project>

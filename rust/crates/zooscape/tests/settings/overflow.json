@@ -1,0 +1,19 @@
+{
+  "MaxTicks": 700,
+  "PointsPerPellet": 2000000000,
+  "ScoreLossPercentage": 3,
+  "ScoreStreak": {"MultiplierGrowthFactor": 0.75, "Max": 3.5, "ResetGrace": 2},
+  "PowerUps": {
+    "SpawnInterval": {"Mean": 10, "StdDev": 3, "Min": 4, "Max": 16},
+    "DistanceFromPlayers": 3,
+    "DistanceFromOtherPowerUps": 3,
+    "Types": {
+      "PowerPellet": {"RarityWeight": 10, "Value": 1000000000, "Duration": 0},
+      "BigMooseJuice": {"RarityWeight": 10, "Value": 7, "Duration": 15}
+    }
+  },
+  "Zookeepers": {
+    "SpawnInterval": {"Mean": 40, "StdDev": 8, "Min": 20, "Max": 60},
+    "Max": 4
+  }
+}

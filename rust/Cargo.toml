@@ -26,3 +26,9 @@ serde_json = "1.0"
 
 [dev-dependencies]
 proptest = "1.5.0"
+
+[workspace]
+members = [".", "crates/zooscape", "crates/zsbots", "crates/zstracker", "crates/zsbot_uct", "crates/zsbot_macro", "crates/zsbot_beam", "crates/zsbot_sister", "crates/zsbot_tournament"]
+
+[profile.release]
+debug = 1

@@ -1,0 +1,7 @@
+<Project>
+  <!-- Keeps bin/obj out of the source tree even when the project is built without build.sh
+       (an IDE, a bare `dotnet build`). build.sh passes the same path explicitly. -->
+  <PropertyGroup>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)../artifacts/botbridge</ArtifactsPath>
+  </PropertyGroup>
+</Project>

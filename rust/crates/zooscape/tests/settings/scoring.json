@@ -1,0 +1,21 @@
+{
+  "MaxTicks": 1200,
+  "PointsPerPellet": 17,
+  "ScoreLossPercentage": 33,
+  "ScoreStreak": {"MultiplierGrowthFactor": 0.37, "Max": 2.9, "ResetGrace": 1},
+  "PowerUps": {
+    "SpawnInterval": {"Mean": 12, "StdDev": 4, "Min": 4, "Max": 20},
+    "DistanceFromPlayers": 6,
+    "DistanceFromOtherPowerUps": 8,
+    "Types": {
+      "PowerPellet": {"RarityWeight": 10, "Value": 7, "Duration": 0},
+      "ChameleonCloak": {"RarityWeight": 6, "Value": 0, "Duration": 9},
+      "Scavenger": {"RarityWeight": 5, "Value": 3, "Duration": 7},
+      "BigMooseJuice": {"RarityWeight": 6, "Value": 5, "Duration": 8}
+    }
+  },
+  "Zookeepers": {
+    "SpawnInterval": {"Mean": 100, "StdDev": 20, "Min": 60, "Max": 140},
+    "Max": 5
+  }
+}
