@@ -17,6 +17,8 @@ solver/
 # dotnet
 bin/
 obj/
+# ...but not the Rust binaries' sources
+!rust/crates/*/src/bin/
 
 # generated run artefacts
 runs/
