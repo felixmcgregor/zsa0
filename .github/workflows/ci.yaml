@@ -1,29 +1,39 @@
-name: zsa0 CI
+name: CI
 
 on:
-  # Triggers the workflow on push events for all branches
   push:
-
-  # Allows you to run this workflow manually from the Actions tab
+  pull_request:
   workflow_dispatch:
 
 jobs:
-  ci:
+  rust:
+    name: Rust
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
 
-      # Rust actions
-      - name: install rust
-        run: rustup update stable && rustup default stable
-      - name: cargo test
+      # RNG, map generator and A* against golden vectors from the C# engine, full lockstep
+      # traces replayed tick by tick, the arena's robustness tests and the tracker. No .NET needed.
+      - name: Exact engine, arena and tracker
         working-directory: rust
-        run: cargo test
+        run: cargo test --release -p zooscape -p zsbots -p zstracker
 
-      # Python actions
-      - uses: actions/setup-python@v4
-      - uses: yezz123/setup-uv@v4
-      - run: uv sync
-      - run: uv run ruff check
-      - run: uv run maturin build --release
+      # The original AlphaZero toy (PyO3 0.21 supports Python up to 3.12).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: AlphaZero toy crate
+        working-directory: rust
+        run: cargo test -p zsa0_rust
+
+  python:
+    name: Python lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uvx ruff@0.9.9 check

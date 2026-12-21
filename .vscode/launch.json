@@ -1,10 +1,10 @@
 {
   "configurations": [
     {
-      "name": "Python: src/main.py",
+      "name": "Python: src/zsa0/main.py",
       "type": "debugpy",
       "request": "launch",
-      "program": "rye run python src/main.py",
+      "program": "${workspaceFolder}/src/zsa0/main.py",
       "console": "integratedTerminal",
       "justMyCode": true
     }

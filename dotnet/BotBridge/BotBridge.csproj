@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- sisterbottina's BotService, compiled from its own unmodified sources (linked, not copied)
+       together with a stdio front end (docs/BOT_PROTOCOL.md) that replaces its SignalR Program.cs.
+       TargetFramework / ImplicitUsings / Nullable mirror the bot's NETCoreBot.csproj: its Models
+       rely on implicit usings. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>BotBridge</AssemblyName>
+    <RootNamespace>BotBridge</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <BotDir Condition="'$(BotDir)' == ''">$(MSBuildThisFileDirectory)../../../EC2025_submit/ec-bot-2025</BotDir>
+    <!-- The only warnings the bot's sources raise; they cannot be fixed without editing them.
+         -p:BridgeWarnings=true shows them again. -->
+    <NoWarn Condition="'$(BridgeWarnings)' != 'true'">$(NoWarn);CS0219;CS8604;CS8618</NoWarn>
+  </PropertyGroup>
+
+  <!-- The SignalR / Configuration packages of NETCoreBot.csproj are only used by the bot's
+       Program.cs, which is not compiled here; Services, Models and Enums need nothing beyond the
+       shared framework. -->
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="$(BotDir)/Services/*.cs" Link="sisterbottina/Services/%(Filename)%(Extension)" />
+    <Compile Include="$(BotDir)/Models/*.cs" Link="sisterbottina/Models/%(Filename)%(Extension)" />
+    <Compile Include="$(BotDir)/Enums/*.cs" Link="sisterbottina/Enums/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Target Name="CheckBotDir" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('$(BotDir)/Services/BotService.cs')"
+           Text="sisterbottina sources not found in '$(BotDir)'. Pass -p:BotDir=&lt;path to ec-bot-2025&gt;." />
+  </Target>
+
+</Project>

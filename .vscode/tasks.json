@@ -2,10 +2,10 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Run Python Script",
+      "label": "Train the AlphaZero toy",
       "type": "shell",
-      "command": "rye",
-      "args": ["run", "python", "src/c4a0/main.py", "train"],
+      "command": "uv",
+      "args": ["run", "src/zsa0/main.py", "train"],
       "group": {
         "kind": "build",
         "isDefault": true

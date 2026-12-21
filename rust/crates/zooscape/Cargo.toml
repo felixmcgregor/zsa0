@@ -1,0 +1,16 @@
+[package]
+name = "zooscape"
+version = "0.1.0"
+edition = "2021"
+description = "Exact Rust port of the Entelect Challenge 2025 Zooscape engine (v2025.2.1) plus search bots"
+
+[lib]
+name = "zooscape"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1.0.204", features = ["derive"] }
+# float_roundtrip: the verifier compares doubles parsed from the oracle's JSON bit for bit.
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+
+[dev-dependencies]

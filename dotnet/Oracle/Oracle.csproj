@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk" InitialTargets="GuardReadOnlyEngine">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Oracle</AssemblyName>
+    <RootNamespace>Zsa0.Oracle</RootNamespace>
+    <LangVersion>12</LangVersion>
+    <UseAppHost>false</UseAppHost>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The EC2025 checkout is read-only reference code; override with -p:EC2025Dir=/path/ -->
+    <EC2025Dir Condition="'$(EC2025Dir)' == ''">$(MSBuildThisFileDirectory)../../../EC2025</EC2025Dir>
+    <EC2025Dir>$([MSBuild]::EnsureTrailingSlash('$(EC2025Dir)'))</EC2025Dir>
+  </PropertyGroup>
+
+  <!-- Zooscape.Application pulls in Zooscape.Domain and MapGenerator; nothing else of the engine
+       (host, SignalR, S3 logger, tests) is referenced. -->
+  <ItemGroup>
+    <ProjectReference Include="$(EC2025Dir)Application/Zooscape.Application.csproj" />
+  </ItemGroup>
+
+  <!-- Same configuration package versions as EC2025/Zooscape/Zooscape.csproj, so settings are
+       loaded and bound by the same code as in the engine host (Binder 8.0.2 comes in through
+       Microsoft.Extensions.Hosting 8.0.1 of Zooscape.Application). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="9.0.0" />
+  </ItemGroup>
+
+  <!-- The engine's competition settings travel with the oracle, the same way the engine host
+       ships its own appsettings.json next to Zooscape.dll. -->
+  <ItemGroup>
+    <None Include="$(EC2025Dir)Zooscape/appsettings.json" Link="engine.appsettings.json"
+          CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+  </ItemGroup>
+
+  <!-- Without an artifacts path the referenced EC2025 projects would write bin/ and obj/ into the
+       EC2025 checkout, and without HUSKY=0 they would install git hooks there. Refuse both.
+       An initial target, so it fails before restore evaluates the referenced projects. -->
+  <Target Name="GuardReadOnlyEngine">
+    <Error Condition="'$(ArtifactsPath)' == ''"
+           Text="Oracle must be built with --artifacts-path (use dotnet/Oracle/build.sh): the EC2025 checkout must not be written to." />
+    <Error Condition="'$(HUSKY)' != '0'"
+           Text="Oracle must be built with HUSKY=0 (use dotnet/Oracle/build.sh): the EC2025 projects otherwise run 'dotnet husky install'." />
+  </Target>
+
+</Project>

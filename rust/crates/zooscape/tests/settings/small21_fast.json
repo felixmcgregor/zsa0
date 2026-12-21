@@ -1,0 +1,21 @@
+{
+  "WorldMap": "generate:21|2|0.5|0.5",
+  "MaxTicks": 800,
+  "PowerUps": {
+    "SpawnInterval": {"Mean": 6, "StdDev": 2, "Min": 2, "Max": 10},
+    "DistanceFromPlayers": 3,
+    "DistanceFromOtherPowerUps": 2
+  },
+  "Zookeepers": {
+    "SpawnInterval": {"Mean": 40, "StdDev": 8, "Min": 25, "Max": 55},
+    "Max": 5
+  },
+  "PelletRespawn": {
+    "SpawnInterval": {"Mean": 15, "StdDev": 4, "Min": 8, "Max": 25}
+  },
+  "Obstacles": {
+    "SpawnInterval": {"Mean": 12, "StdDev": 3, "Min": 5, "Max": 20},
+    "DistanceFromPlayers": 4,
+    "DistanceFromPlayerSpawnPoints": 3
+  }
+}

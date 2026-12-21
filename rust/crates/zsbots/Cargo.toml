@@ -1,0 +1,14 @@
+[package]
+name = "zsbots"
+version = "0.1.0"
+edition = "2021"
+description = "Bots, hidden-state tracker, search (MCTS) and the arena for the exact Zooscape simulator"
+
+[lib]
+name = "zsbots"
+path = "src/lib.rs"
+
+[dependencies]
+zooscape = { path = "../zooscape" }
+serde = { version = "1.0.204", features = ["derive"] }
+serde_json = { version = "1.0", features = ["float_roundtrip"] }

@@ -1,7 +1,7 @@
 [project]
 name = "zsa0"
 version = "0.1.0"
-description = ""
+description = "Exact Zooscape (Entelect Challenge 2025) simulator, arena, replay viewer and MCTS bots"
 authors = [{ name = "Advait Shinde", email = "advait.shinde@gmail.com" }]
 dependencies = [
   "pytorch-lightning>=2.5.0",

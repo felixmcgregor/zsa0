@@ -13,3 +13,17 @@ solver/
 *.db
 *.log
 *.pkl
+
+# dotnet
+bin/
+obj/
+# ...but not the Rust binaries' sources
+!rust/crates/*/src/bin/
+
+# generated run artefacts
+runs/
+dotnet/out/
+dotnet/artifacts/
+
+# per-agent cargo target dirs
+rust/target-*/

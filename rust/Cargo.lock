@@ -1255,6 +1255,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "zooscape"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "zsa0_rust"
 version = "0.1.0"
 dependencies = [
@@ -1274,4 +1282,78 @@ dependencies = [
  "ratatui",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "zsbot_beam"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zooscape",
+ "zsbots",
+ "zstracker",
+]
+
+[[package]]
+name = "zsbot_macro"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zooscape",
+ "zsbots",
+ "zstracker",
+]
+
+[[package]]
+name = "zsbot_sister"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zooscape",
+ "zsbots",
+ "zstracker",
+]
+
+[[package]]
+name = "zsbot_tournament"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zooscape",
+ "zsbots",
+ "zstracker",
+]
+
+[[package]]
+name = "zsbot_uct"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zooscape",
+ "zsbots",
+ "zstracker",
+]
+
+[[package]]
+name = "zsbots"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zooscape",
+]
+
+[[package]]
+name = "zstracker"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zooscape",
+ "zsbots",
 ]
