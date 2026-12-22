@@ -22,6 +22,46 @@ find out.
   <img alt="The replay viewer at tick 1066 of an arena game: sisterbottina (blue, animal 0) has a Scavenger in effect, shown as the shaded box it scores pellets in, while four zookeepers chase the other animals. Beside the board: scoreboard with per-tick sparklines, score chart, bot notes, engine internals and an event timeline." src="images/viewer-light.png">
 </picture>
 
+## Headline results
+
+**Yes: an MCTS bot would have beaten sisterbottina.** On the real, unmodified competition engine,
+against three copies of it on 16 maps:
+
+| | Games won | Average place | Points per game ahead of sisterbottina |
+|---|---|---|---|
+| 🌳 **Macro-action MCTS** | **13 of 16** | 1.19 (sisterbottina 2.94) | **+136k** (95 % CI +85k to +188k) |
+| 🌲 **Beam search** (search without a tree) | **14 of 16** | 1.19 (sisterbottina 2.94) | **+188k** (95 % CI +108k to +268k) |
+
+An evenly matched bot would win about 4 of 16.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/margin-dark.png">
+  <img alt="Points per game ahead of the average of three sisterbottinas, with 95% confidence intervals. Real engine, 16 games each: beam search +188k (108k to 268k), macro MCTS +136k (85k to 188k). Exact simulator, 64 games each: beam search +171k (142k to 199k), macro MCTS +84k (63k to 105k), UCT +43k (20k to 66k)." src="images/margin-light.png">
+</picture>
+
+**Beam is the strongest bot.** When all four share a game on the real engine, it won 13 of 16. Its
+lead comes mostly from Scavengers, the most valuable power-up, worth 50–85k points per use. Macro
+MCTS, UCT and sisterbottina were too close to rank in those 16 games.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/race-dark.png">
+  <img alt="Points ahead of sisterbottina during the game, averaged over 16 four-way games on the real engine. All bots start level. Beam search climbs steadily to +122k at tick 2,000, macro MCTS ends at +42k and UCT at +2k." src="images/race-light.png">
+</picture>
+
+The simulator, with 48 four-way games, does separate them: sisterbottina came last in 29 and won 1.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/places-dark.png">
+  <img alt="Number of games in each place over 48 four-way games in the exact simulator, first to fourth. Beam search 29, 11, 6, 2. Macro MCTS 12, 15, 16, 5. UCT 6, 17, 13, 12. sisterbottina 1, 5, 13, 29." src="images/places-light.png">
+</picture>
+
+**The simulator can be trusted:** it matched the real engine's full internal state in all 2.7 million
+ticks compared, over 2,655 games. **AlphaZero is still open:** the pipeline works, but the long
+training run hasn't happened yet.
+
+More detail is under [Results so far](#results-so-far), and every number, caveat and data path is in
+[RESULTS.md](RESULTS.md).
+
 ## The question
 
 [Zooscape](https://github.com/EntelectChallenge/2025-Zooscape) is the Entelect Challenge 2025
