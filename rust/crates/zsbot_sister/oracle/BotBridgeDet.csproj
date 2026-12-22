@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- BotBridge (dotnet/BotBridge/Program.cs, linked unchanged) over a PATCHED COPY of
+       sisterbottina's sources made by build.sh: deterministic tie-breaks and Random (DetTie.cs).
+       Only for verifying the Rust port decision by decision; never an evaluation opponent. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>BotBridgeDet</AssemblyName>
+    <RootNamespace>BotBridge</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS0219;CS8604;CS8618</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(BridgeProgram)" Link="Program.cs" />
+    <Compile Include="$(PatchedDir)/Services/*.cs" />
+    <Compile Include="$(PatchedDir)/Models/*.cs" />
+    <Compile Include="$(PatchedDir)/Enums/*.cs" />
+  </ItemGroup>
+</Project>

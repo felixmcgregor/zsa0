@@ -60,41 +60,20 @@ this on the machine you have.
 
 ### The checkout
 
-The machine needs a checkout with the AlphaZero pipeline. **The simplest and safest way is to copy
-your working tree as it is.** It needs no commit, publishes nothing, and includes the
-sisterbottina port. From the directory above the repository:
+Clone the branch. It has everything the campaign needs, including the Rust port of sisterbottina
+(`rust/crates/zsbot_sister`), which the `gpu` and `default` presets use as the teacher of
+generation 0 and as the opponent of the evaluations:
+
+```sh
+git clone -b exact-sim https://github.com/felixmcgregor/zsa0.git
+```
+
+To take uncommitted work along, copy the working tree instead, from the directory above the
+repository:
 
 ```sh
 rsync -a --exclude '/rust/target*' --exclude '/.venv' --exclude '/runs' zsa0/ gpubox:zsa0/
 ```
-
-**Or commit, push and clone. Do not use `git add -A`, `git add .` or `git commit -a` for this:**
-`origin` is a public repository, and the working tree of `rust/crates/zsbot_sister` holds the
-real sisterbottina port, of which only a placeholder is published. Pushing the port publishes it
-for good. Add the pipeline by path, and check before committing:
-
-```sh
-git add rust/Cargo.toml rust/Cargo.lock rust/crates/zsbot_az rust/crates/zsbot_az_py \
-  src/zsa0/az scripts/gpu tests/zsa0_tests/az docs/GPU.md
-git diff --cached --stat -- rust/crates/zsbot_sister    # must print nothing
-git diff --cached --stat                                # what will be public
-```
-
-`rust/Cargo.toml` and `rust/Cargo.lock` belong to it: without the two crates in the workspace
-manifest nothing builds, and `setup.sh` stops with a message.
-
-**A clone lacks the sisterbottina port.** `rust/crates/zsbot_sister` is only a
-placeholder there, and the `gpu` and `default` presets use the real one twice: its games are the
-teacher data of generation 0, and it is the opponent of the evaluations. Copy it
-into the clone separately, from the repository root:
-
-```sh
-rsync -a rust/crates/zsbot_sister/ gpubox:zsa0/rust/crates/zsbot_sister/
-```
-
-Without it, those presets stop at the start with a message. `--no-sister` starts a campaign that
-uses the greedy bot in both places instead; it is weaker, and the evaluations then say nothing
-about sisterbottina. The `smoke` preset never plays sisterbottina and runs either way.
 
 ## Setup
 
@@ -363,8 +342,9 @@ such a library into the same target directory. Rebuild with `--features extensio
 ("Setup"); a campaign does so by itself. `ZSAZ_LIB=/path/to/libzsaz.so` overrides which build is
 loaded, for campaigns too.
 
-**"this campaign plays builtin:sister-rs, but ..."** The checkout has the placeholder of the
-sisterbottina port: see "The checkout".
+**"this campaign plays builtin:sister-rs, but ..."** The checkout is older than the
+sisterbottina port and has only a placeholder in `rust/crates/zsbot_sister`: run `git pull`.
+`--no-sister` starts a campaign that uses the greedy bot instead.
 
 **`uv sync` and `uv run`.** `uv sync` puts the locked PyTorch back over the Blackwell build, and
 plain `uv run` builds the root project first. Run things with `.venv/bin/python` and

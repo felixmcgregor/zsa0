@@ -261,8 +261,8 @@ fi
 # --------------------------------------------------------------------------------------------
 say "Workspace crates"
 # The campaign presets play the Rust port of sisterbottina (rust/crates/zsbot_sister, cargo
-# feature "sister" of zsbot_az). The public repository only has a placeholder for it; without
-# the port, campaigns are started with --no-sister. Cargo needs the crate's manifest either way.
+# feature "sister" of zsbot_az). Checkouts older than the port only have a placeholder for it;
+# without the port, campaigns are started with --no-sister. Cargo needs the crate's manifest either way.
 SISTER="$ROOT/rust/crates/zsbot_sister"
 if [ ! -f "$SISTER/Cargo.toml" ]; then
   warn "rust/crates/zsbot_sister is missing: cargo cannot load the workspace without it."
