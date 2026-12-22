@@ -39,16 +39,20 @@ An evenly matched bot would win about 4 of 16.
   <img alt="Points per game ahead of the average of three sisterbottinas, with 95% confidence intervals. Real engine, 16 games each: beam search +188k (108k to 268k), macro MCTS +136k (85k to 188k). Exact simulator, 64 games each: beam search +171k (142k to 199k), macro MCTS +84k (63k to 105k), UCT +43k (20k to 66k)." src="images/margin-light.png">
 </picture>
 
-**Beam is the strongest bot.** When all four share a game on the real engine, it won 13 of 16. Its
-lead comes mostly from Scavengers, the most valuable power-up, worth 50–85k points per use. Macro
-MCTS, UCT and sisterbottina were too close to rank in those 16 games.
+**It holds when all four share a game.** In 16 four-way games on the real engine, with an improved
+UCT, all three search bots finished ahead of sisterbottina: beam by 166k points, UCT by 99k and macro
+MCTS by 89k. sisterbottina won none and came last in 11.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/race-dark.png">
-  <img alt="Points ahead of sisterbottina during the game, averaged over 16 four-way games on the real engine. All bots start level. Beam search climbs steadily to +122k at tick 2,000, macro MCTS ends at +42k and UCT at +2k." src="images/race-light.png">
+  <img alt="Points ahead of sisterbottina during the game, averaged over 16 four-way games on the real engine. All bots start level. At tick 2,000 beam search is ahead by 166k, the improved UCT by 99k and macro MCTS by 89k." src="images/race-light.png">
 </picture>
 
-The simulator, with 48 four-way games, does separate them: sisterbottina came last in 29 and won 1.
+Beam is the strongest overall. In an earlier four-way with the original UCT it won 13 of 16, mostly
+thanks to Scavengers, the most valuable power-up, worth 50–85k points per use.
+
+The simulator shows the same over 48 four-way games with the original UCT: sisterbottina came last in
+29 and won 1.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/places-dark.png">
@@ -59,7 +63,7 @@ The simulator, with 48 four-way games, does separate them: sisterbottina came la
 ticks compared, over 2,655 games. **AlphaZero is still open:** the pipeline works, but the long
 training run hasn't happened yet.
 
-More detail is under [Results so far](#results-so-far), and every number, caveat and data path is in
+**The full story is in [REPORT.md](REPORT.md).** Every number, caveat and data path is in
 [RESULTS.md](RESULTS.md).
 
 ## The question
@@ -84,14 +88,14 @@ things, built in this order:
 ## Results so far
 
 Every result goes into **[RESULTS.md](RESULTS.md)** as it comes in, with the numbers,
-confidence intervals, caveats and data paths. A full report will follow at the end. In short:
+confidence intervals, caveats and data paths. [REPORT.md](REPORT.md) is the readable summary. In short:
 
 | | Finding | Status |
 |---|---|---|
 | 🎯 Simulator | Exact: 2,655 games / 2.7 M ticks in lockstep with the real engine, 0 mismatches | ✅ done |
 | 🌳 Macro-action MCTS | **Beats sisterbottina on the real competition engine.** Against three native sisterbottinas it won 13 of 16 games and finished ahead of their average in all 16, with mean placement 1.19 against 2.94 and +136k points per game (95 % CI +85k to +188k) | ✅ real engine |
 | 🌲 Beam search | **Beats sisterbottina on the real competition engine.** Against three native sisterbottinas it won 14 of 16 games, with mean placement 1.19 against 2.94 and +188k points per game (95 % CI +108k to +268k). The simulator had predicted +190k (21 of 24 wins) | ✅ real engine |
-| 🌳 UCT (MCTS) | **Beats sisterbottina in the simulator**: 27 wins in 64 games against three of them, +43k points per game (95 % CI +20k to +66k). Only level with it in the real-engine four-way | ✅ simulator |
+| 🌳 UCT (MCTS) | **Beats sisterbottina in the simulator**: 27 wins in 64 games against three of them, +43k points per game (95 % CI +20k to +66k). The original was only level with it in the first real-engine four-way. **An improved version beats it there too**: +99k (CI +45k to +154k) in the second | ✅ real engine |
 | 🏟️ Tournament | Simulator, 64 games per bot against three Rust sisterbottinas. All three beat it: beam +171k per game (57 wins), macro MCTS +84k (37), UCT +43k (27). Swapping in the original C# bot gives the same margins for beam and macro | ✅ simulator |
 | 🏆 Four-way league | All four in the same real-engine games (16 games, seats rotated). **Beam won 13** and finished above each of the others in 14–15 of 16, by +81k to +122k points per game. Macro MCTS, UCT and sisterbottina followed in that order, too close to separate at 16 games | ✅ real engine |
 | 🧠 AlphaZero | The pipeline runs end to end, and all 12 defects found in review are fixed. **No strength yet:** the small test net only imitates a greedy bot. It finished last in all 20 games against three Rust sisterbottinas, and three tiny self-play generations did not improve it. The real training campaign has not run | ⏳ first GPU run, then the training campaign |
@@ -101,7 +105,7 @@ plans over macro-actions (eat along a trail, fetch a power-up, head for a dense 
 flee) beats sisterbottina by about 136k points per game. A beam-search planner does the same by about
 188k. On these 16 maps the two are not distinguishable from each other. Both bots check their plans
 against the exact simulator, and the simulator predicted both real-engine results. Plain UCT over
-single moves also beats sisterbottina, by a smaller margin and so far only in the simulator, where a
+single moves also beats sisterbottina, by a smaller margin: first in the simulator, then on the real engine once improved. In the simulator, a
 408-game tournament ranks them beam, macro MCTS, UCT.
 
 What decides games is power-ups, Scavengers above all, at 50–85k points per use. The winners get

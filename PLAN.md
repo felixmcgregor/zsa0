@@ -296,6 +296,8 @@ write-up.
 * **Graft (2026-12-22, simulator, 48 pairs each).** Beam's spawn model, a slot policy and a queue
   drain improve uct: placement -0.52 [-0.93, -0.11], 15 -> 26 wins. Beam's spawn model does not
   measurably help macro: -0.10 [-0.41, +0.20]. Details: `RESULTS.md#e-graft`.
+* **Second four-way league, real engine (2026-12-22),** with the improved uct: all three beat
+  sisterbottina on score (beam +166k, uct +99k, macro +89k). Details: `RESULTS.md#e-fourway2`.
 * **Simulator tournament (2026-12-22, 408 games).** Against 3 Rust sisterbottinas, 64 games per bot:
   beam +171k, macro +84k, uct +43k, all significant. Four-way order: beam > macro > uct >
   sisterbottina (macro against uct n.s.). The port and the C# bot give the same margins. Beam loses

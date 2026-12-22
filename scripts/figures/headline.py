@@ -64,7 +64,7 @@ def refresh():
             places[next(b for b in places if b in s["spec"])][s["placement"] - 1] += 1
     data["places"] = places
     curves = {b: [] for b in BOTS}
-    for path in sorted(glob.glob(str(ROOT / "runs/engine/fourway-sister-beam-macro-uct/replays/*.gz"))):
+    for path in sorted(glob.glob(str(ROOT / "runs/engine/fourway-uct-graft/replays/*.gz"))):
         with gzip.open(path, "rt") as f:
             head = json.loads(f.readline())
             names = [p["name"] for p in head["players"]]
@@ -118,7 +118,7 @@ def margin_chart(d, c):
 
 
 def race_chart(d, c):
-    fig, ax = canvas(c, (8.4, 4.1), "In a shared game, beam pulls away and the others stay close",
+    fig, ax = canvas(c, (8.4, 4.1), "In shared games, all three pull away from sisterbottina",
                      f"Points ahead of sisterbottina during the game: average of {d['race_games']} four-way games, real engine")
     fig.subplots_adjust(left=0.09, right=0.80, top=0.78, bottom=0.14)
     ax.grid(axis="y", color=c["grid"], lw=1)
@@ -128,9 +128,9 @@ def race_chart(d, c):
         y = [v / 1000 for v in d["race"][b]]
         ax.plot(x, y, color=c[b], lw=2, solid_capstyle="round", solid_joinstyle="round", zorder=3)
         ax.plot(x[-1], y[-1], "o", ms=8, color=c[b], mec=c["bg"], mew=2, zorder=4, clip_on=False)
-        ax.text(2035, y[-1] + (4 if b == "uct" else 0), f"{NAMES[b]}  {y[-1]:+.0f}k", va="center", fontsize=10,
+        ax.text(2035, y[-1] + {"uct": 3, "macro": -3}.get(b, 0), f"{NAMES[b]}  {y[-1]:+.0f}k", va="center", fontsize=10,
                 color=c["ink"])
-    ax.text(2035, -7, "sisterbottina  0", va="center", fontsize=10, color=c["soft"])
+    ax.text(2035, 0, "sisterbottina  0", va="center", fontsize=10, color=c["soft"])
     ax.set(xlim=(0, 2000), xticks=[0, 500, 1000, 1500, 2000])
     ax.set_xticklabels(["0", "500", "1,000", "1,500", "2,000"])
     ax.yaxis.set_major_formatter(lambda v, _: "0" if v == 0 else f"{v:.0f}k".replace("-", "−"))
