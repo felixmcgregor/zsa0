@@ -22,6 +22,71 @@ find out.
   <img alt="The replay viewer at tick 1066 of an arena game: sisterbottina (blue, animal 0) has a Scavenger in effect, shown as the shaded box it scores pellets in, while four zookeepers chase the other animals. Beside the board: scoreboard with per-tick sparklines, score chart, bot notes, engine internals and an event timeline." src="images/viewer-light.png">
 </picture>
 
+## Headline results
+
+**Yes: an MCTS bot would have beaten sisterbottina.** On the real, unmodified competition engine,
+against three copies of it on 16 maps:
+
+| | Games won | Average place | Points per game ahead of sisterbottina |
+|---|---|---|---|
+| 🌳 **Macro-action MCTS** | **13 of 16** | 1.19 (sisterbottina 2.94) | **+136k** (95 % CI +85k to +188k) |
+| 🌲 **Beam search** (search without a tree) | **14 of 16** | 1.19 (sisterbottina 2.94) | **+188k** (95 % CI +108k to +268k) |
+
+An evenly matched bot would win about 4 of 16.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/margin-dark.png">
+  <img alt="Points per game ahead of the average of three sisterbottinas, with 95% confidence intervals. Real engine, 16 games each: beam search +188k (108k to 268k), macro MCTS +136k (85k to 188k). Exact simulator, 64 games each: beam search +171k (142k to 199k), macro MCTS +84k (63k to 105k), UCT +43k (20k to 66k)." src="images/margin-light.png">
+</picture>
+
+**It holds when all four share a game.** In 16 four-way games on the real engine, with an improved
+UCT, all three search bots finished ahead of sisterbottina: beam by 166k points, UCT by 99k and macro
+MCTS by 89k. sisterbottina won none and came last in 11.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/race-dark.png">
+  <img alt="Points ahead of sisterbottina during the game, averaged over 16 four-way games on the real engine. All bots start level. At tick 2,000 beam search is ahead by 166k, the improved UCT by 99k and macro MCTS by 89k." src="images/race-light.png">
+</picture>
+
+Beam is the strongest overall. In an earlier four-way with the original UCT it won 13 of 16, mostly
+thanks to Scavengers, the most valuable power-up, worth 50–85k points per use.
+
+The simulator shows the same over 48 four-way games with the original UCT: sisterbottina came last in
+29 and won 1.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/places-dark.png">
+  <img alt="Number of games in each place over 48 four-way games in the exact simulator, first to fourth. Beam search 29, 11, 6, 2. Macro MCTS 12, 15, 16, 5. UCT 6, 17, 13, 12. sisterbottina 1, 5, 13, 29." src="images/places-light.png">
+</picture>
+
+**The simulator can be trusted:** it matched the real engine's full internal state in all 2.7 million
+ticks compared, over 2,655 games. **AlphaZero is still open:** the pipeline works, but the long
+training run hasn't happened yet.
+
+**The full story is in [REPORT.md](REPORT.md).** Every number, caveat and data path is in
+[RESULTS.md](RESULTS.md).
+
+## How each bot works
+
+Every bot answers the same question five times a second: *where do I go next?*
+
+- **sisterbottina follows rules.** It finds the cheapest path to food, using hand-tuned costs for things
+  like zookeepers and dead ends. It never plays the game forward.
+  [More detail](docs/BOTS.md#sisterbottina)
+- **UCT tries things out.** It plays thousands of short futures in the simulator and spends more tries
+  on the moves that look good. This is classic MCTS. [More detail](docs/BOTS.md#uct)
+- **Macro MCTS tries out whole plans.** Same idea, but it chooses between goals such as "fetch that
+  power-up" or "head for the rich area", so it sees further ahead.
+  [More detail](docs/BOTS.md#macro-mcts)
+- **Beam search keeps a shortlist.** It grows many move sequences side by side and keeps only the best at
+  every step. It also works out where the next power-up is likely to appear.
+  [More detail](docs/BOTS.md#beam-search)
+- **AlphaZero learns for itself.** A neural network guides the search and improves by playing against
+  itself. It is built but not yet trained. [More detail](docs/BOTS.md#alphazero)
+
+The search bots all rely on [the same three parts](docs/BOTS.md#what-the-search-bots-share): an exact
+simulator, a tracker for what the game hides, and a guess at what the opponents will do.
+
 ## The question
 
 [Zooscape](https://github.com/EntelectChallenge/2025-Zooscape) is the Entelect Challenge 2025
@@ -44,14 +109,14 @@ things, built in this order:
 ## Results so far
 
 Every result goes into **[RESULTS.md](RESULTS.md)** as it comes in, with the numbers,
-confidence intervals, caveats and data paths. A full report will follow at the end. In short:
+confidence intervals, caveats and data paths. [REPORT.md](REPORT.md) is the readable summary. In short:
 
 | | Finding | Status |
 |---|---|---|
 | 🎯 Simulator | Exact: 2,655 games / 2.7 M ticks in lockstep with the real engine, 0 mismatches | ✅ done |
 | 🌳 Macro-action MCTS | **Beats sisterbottina on the real competition engine.** Against three native sisterbottinas it won 13 of 16 games and finished ahead of their average in all 16, with mean placement 1.19 against 2.94 and +136k points per game (95 % CI +85k to +188k) | ✅ real engine |
 | 🌲 Beam search | **Beats sisterbottina on the real competition engine.** Against three native sisterbottinas it won 14 of 16 games, with mean placement 1.19 against 2.94 and +188k points per game (95 % CI +108k to +268k). The simulator had predicted +190k (21 of 24 wins) | ✅ real engine |
-| 🌳 UCT (MCTS) | **Beats sisterbottina in the simulator**: 27 wins in 64 games against three of them, +43k points per game (95 % CI +20k to +66k). Only level with it in the real-engine four-way | ✅ simulator |
+| 🌳 UCT (MCTS) | **Beats sisterbottina in the simulator**: 27 wins in 64 games against three of them, +43k points per game (95 % CI +20k to +66k). The original was only level with it in the first real-engine four-way. **An improved version beats it there too**: +99k (CI +45k to +154k) in the second | ✅ real engine |
 | 🏟️ Tournament | Simulator, 64 games per bot against three Rust sisterbottinas. All three beat it: beam +171k per game (57 wins), macro MCTS +84k (37), UCT +43k (27). Swapping in the original C# bot gives the same margins for beam and macro | ✅ simulator |
 | 🏆 Four-way league | All four in the same real-engine games (16 games, seats rotated). **Beam won 13** and finished above each of the others in 14–15 of 16, by +81k to +122k points per game. Macro MCTS, UCT and sisterbottina followed in that order, too close to separate at 16 games | ✅ real engine |
 | 🧠 AlphaZero | The pipeline runs end to end, and all 12 defects found in review are fixed. **No strength yet:** the small test net only imitates a greedy bot. It finished last in all 20 games against three Rust sisterbottinas, and three tiny self-play generations did not improve it. The real training campaign has not run | ⏳ first GPU run, then the training campaign |
@@ -61,7 +126,7 @@ plans over macro-actions (eat along a trail, fetch a power-up, head for a dense 
 flee) beats sisterbottina by about 136k points per game. A beam-search planner does the same by about
 188k. On these 16 maps the two are not distinguishable from each other. Both bots check their plans
 against the exact simulator, and the simulator predicted both real-engine results. Plain UCT over
-single moves also beats sisterbottina, by a smaller margin and so far only in the simulator, where a
+single moves also beats sisterbottina, by a smaller margin: first in the simulator, then on the real engine once improved. In the simulator, a
 408-game tournament ranks them beam, macro MCTS, UCT.
 
 What decides games is power-ups, Scavengers above all, at 50–85k points per use. The winners get
@@ -274,6 +339,7 @@ every bot, with real-engine results kept separate.
 ## Docs
 
 - [PLAN.md](PLAN.md): the plan, the engine behaviours the port must reproduce, and findings so far
+- [docs/BOTS.md](docs/BOTS.md): how each bot works, in plain language
 - [docs/ORACLE_PROTOCOL.md](docs/ORACLE_PROTOCOL.md): the C# oracle's modes and its full STATE dump
 - [docs/BOT_PROTOCOL.md](docs/BOT_PROTOCOL.md): writing a bot in any language
 - [docs/REPLAY_FORMAT.md](docs/REPLAY_FORMAT.md): the replay files the viewer reads

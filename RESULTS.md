@@ -64,7 +64,8 @@ will be the polished final write-up; this file is the running record.
   [+20k, +66k].
 
 Each real-engine claim rests on 16 games; the 408-game tournament backs them up in the simulator.
-UCT has not beaten sisterbottina on the real engine: it was only level with it in the four-way.
+The original UCT was only level with sisterbottina on the real engine. An improved UCT beat it there by
++99k [+45k, +154k] in a second four-way, in which all three search bots finished ahead.
 
 Is it the game knowledge or the search algorithm that matters? Partly answered: adding beam's spawn
 model, an item-slot policy and a queue drain made UCT better (placement −0.52 [−0.93, −0.11]), but
@@ -81,6 +82,7 @@ beam's spawn model did not measurably help macro. What puts beam ahead of macro 
 | UCT vs sisterbottina | simulator, L1, 24 games | ahead on point estimates, not significant: placement −0.50 [−1.15, +0.15], score +32k [−9k, +72k]; settled by the tournament below | [uct](#e-uct) |
 | Tournament: each search bot vs sisterbottina | simulator, 64 games per bot vs 3 Rust sisterbottinas | **all beat it**: beam +171k [+142k, +199k], macro +84k [+63k, +105k], UCT +43k [+20k, +66k] | [tournament](#e-tournament) |
 | Beam's game knowledge added to the MCTS bots | simulator, 48 paired games per bot vs 3 Rust sisterbottinas | UCT improves: placement −0.52 [−0.93, −0.11], 15 → 26 wins. Macro does not measurably: −0.10 [−0.41, +0.20] | [graft](#e-graft) |
+| Second four-way league, with the improved UCT | real engine, 16 games, seats rotated | all three beat sisterbottina on score: beam +166k [+118k, +213k], UCT +99k [+45k, +154k], macro +89k [+38k, +141k] | [four-way 2](#e-fourway2) |
 | Macro-action MCTS vs sisterbottina | simulator, L1, 24 games, opponents 0.40 % late | **beats**: placement −0.94 [−1.49, −0.39], score +103k [+39k, +168k] | [macro](#e-macro) |
 | Load handicaps the real sisterbottina | simulator | 4.3-4.5 % late commands in the two runs where its think times were longest, vs 0.17-1.93 % in the other six; the tournament uses the Rust port | [load](#e-load) |
 | AlphaZero pipeline | simulator, smoke scale | runs end to end; 12 reviewed defects fixed. The smoke net (greedy imitation) was last in 20 of 20 games against three Rust sisterbottinas; the training campaign has not run | [alphazero](#e-az), [fixes](#e-az-fix) |
@@ -1088,6 +1090,34 @@ stopped before it reported.
 `macro:path=30,pathwidth=40,race=1,racelook=1,racemax=25`. Binaries:
 `runs/bots/{uct,macro}/bin/zs-{uct,macro}-bot-graft`.
 
+<a id="e-fourway2"></a>
+### 2026-12-22 — With the improved UCT, all three search bots finish above sisterbottina on the real engine
+
+The [first four-way](#e-fourway) again, with only UCT changed to its [improved version](#e-graft):
+**real engine**, 16 games, seeds 9100-9115, seats rotated.
+
+| | beam | improved UCT | macro MCTS | sisterbottina |
+|---|---|---|---|---|
+| Mean placement | **1.62** [1.24, 2.01] | 2.38 [1.70, 3.05] | 2.38 [1.95, 2.80] | 3.62 [3.30, 3.95] |
+| Mean score | 636k | 570k | 560k | 471k |
+| Placings 1st / 2nd / 3rd / 4th | 8 / 6 / 2 / 0 | 6 / 2 / 4 / 4 | 2 / 7 / 6 / 1 | 0 / 1 / 4 / 11 |
+| Score minus sisterbottina | **+166k [+118k, +213k]** | **+99k [+45k, +154k]** | **+89k [+38k, +141k]** | — |
+| Finished above sisterbottina | 16 of 16 | 11 of 16 | 15 of 16 | — |
+| Captured per game | 0.12 | 0 | 0 | 0.69 |
+
+- **All three beat sisterbottina on score.** In the first four-way only beam did.
+- **Beam's lead over the MCTS bots is not significant here:** +66k [−5k, +138k] over UCT and +76k
+  [−4k, +156k] over macro. UCT and macro are level (UCT +10k [−70k, +90k]).
+- **Improved against old UCT,** paired by map across the two leagues: margin over sisterbottina
+  +98k [+7k, +188k], placement −0.56 [−1.41, +0.28]. That is suggestive only: power-ups differ between
+  games on the same map. The 48-pair simulator test is the better evidence.
+- No bot had more than 0.05 % of its commands queued behind another, so load handicapped nobody.
+
+**Caveats:** 16 games. Load median 6.7 (3.4-11.9), quieter than the first league (18.9). UCT
+finished last in 4 games, so its placement interval is wide.
+
+**Data:** `runs/engine/fourway-uct-graft/` (replays and pages in `html/`).
+
 <!--
 How to add an entry: append it here, above "## Pending" (newest last), then update the headline table.
 
@@ -1108,8 +1138,7 @@ One paragraph: what was run and what came out. Say simulator or real engine.
 <a id="pending"></a>
 ## Pending
 
-- **Real-engine four-way with the improved UCT:** native sisterbottina, beam, old macro and improved
-  UCT, 16 games on seeds 9100-9115. Started 2026-12-22 19:37 (`runs/engine/fourway-uct-graft/`).
+- **Improved UCT against 3 native sisterbottinas** on the real engine, the test beam and macro have had.
 - **AlphaZero:** the training campaign. The GPU code (batched self-play, CUDA training, setup script) is built,
   reviewed (15 findings, all fixed) and tested on the CPU, but has never run on a GPU. For the
   tiny net the network takes 67-77 % of CPU self-play time, so a GPU could give at most 3-4x more
