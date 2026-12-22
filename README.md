@@ -66,6 +66,27 @@ training run hasn't happened yet.
 **The full story is in [REPORT.md](REPORT.md).** Every number, caveat and data path is in
 [RESULTS.md](RESULTS.md).
 
+## How each bot works
+
+Every bot answers the same question five times a second: *where do I go next?*
+
+- **sisterbottina follows rules.** It finds the cheapest path to food, using hand-tuned costs for things
+  like zookeepers and dead ends. It never plays the game forward.
+  [More detail](docs/BOTS.md#sisterbottina)
+- **UCT tries things out.** It plays thousands of short futures in the simulator and spends more tries
+  on the moves that look good. This is classic MCTS. [More detail](docs/BOTS.md#uct)
+- **Macro MCTS tries out whole plans.** Same idea, but it chooses between goals such as "fetch that
+  power-up" or "head for the rich area", so it sees further ahead.
+  [More detail](docs/BOTS.md#macro-mcts)
+- **Beam search keeps a shortlist.** It grows many move sequences side by side and keeps only the best at
+  every step. It also works out where the next power-up is likely to appear.
+  [More detail](docs/BOTS.md#beam-search)
+- **AlphaZero learns for itself.** A neural network guides the search and improves by playing against
+  itself. It is built but not yet trained. [More detail](docs/BOTS.md#alphazero)
+
+The search bots all rely on [the same three parts](docs/BOTS.md#what-the-search-bots-share): an exact
+simulator, a tracker for what the game hides, and a guess at what the opponents will do.
+
 ## The question
 
 [Zooscape](https://github.com/EntelectChallenge/2025-Zooscape) is the Entelect Challenge 2025
@@ -318,6 +339,7 @@ every bot, with real-engine results kept separate.
 ## Docs
 
 - [PLAN.md](PLAN.md): the plan, the engine behaviours the port must reproduce, and findings so far
+- [docs/BOTS.md](docs/BOTS.md): how each bot works, in plain language
 - [docs/ORACLE_PROTOCOL.md](docs/ORACLE_PROTOCOL.md): the C# oracle's modes and its full STATE dump
 - [docs/BOT_PROTOCOL.md](docs/BOT_PROTOCOL.md): writing a bot in any language
 - [docs/REPLAY_FORMAT.md](docs/REPLAY_FORMAT.md): the replay files the viewer reads

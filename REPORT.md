@@ -45,6 +45,8 @@ All bots see only what the real engine sends them, and plan for at most 150 ms o
 | **Macro MCTS** | MCTS over whole plans: follow a trail, fetch a power-up, head for a rich area, use an item, flee |
 | **Beam search** | Keeps the most promising move sequences, 40 ticks deep, with a model of where power-ups will appear |
 
+[docs/BOTS.md](docs/BOTS.md) explains each one in more detail.
+
 ## 3. Results
 
 **One bot against three sisterbottinas.** An evenly matched bot would win a quarter of its games.
