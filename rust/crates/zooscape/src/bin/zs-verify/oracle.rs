@@ -40,11 +40,14 @@ impl Killer {
     }
 }
 
-/// One oracle process with line-based stdin/stdout.
+/// One oracle process with line-based stdin/stdout. Its stderr is collected (see
+/// [`Oracle::stderr_text`]): refusals and engine exceptions are reported there.
 pub struct Oracle {
     child: Arc<Mutex<Child>>,
     stdin: Option<BufWriter<ChildStdin>>,
     stdout: BufReader<ChildStdout>,
+    stderr: Arc<Mutex<String>>,
+    stderr_reader: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Oracle {
@@ -62,17 +65,47 @@ impl Oracle {
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            .stderr(Stdio::piped())
             .spawn()?;
         let stdin = child.stdin.take().map(BufWriter::new);
         let stdout = child.stdout.take().map(BufReader::new).ok_or_else(|| {
             io::Error::new(io::ErrorKind::BrokenPipe, "oracle stdout not captured")
         })?;
+        let stderr = Arc::new(Mutex::new(String::new()));
+        let stderr_reader = child.stderr.take().map(|mut pipe| {
+            let stderr = stderr.clone();
+            std::thread::spawn(move || {
+                let mut chunk = [0u8; 4096];
+                while let Ok(n) = pipe.read(&mut chunk) {
+                    if n == 0 {
+                        break;
+                    }
+                    if let Ok(mut text) = stderr.lock() {
+                        text.push_str(&String::from_utf8_lossy(&chunk[..n]));
+                    }
+                }
+            })
+        });
         Ok(Oracle {
             child: Arc::new(Mutex::new(child)),
             stdin,
             stdout,
+            stderr,
+            stderr_reader,
         })
+    }
+
+    /// Everything the oracle wrote to stderr so far (complete once it has exited, see
+    /// [`wait`](Self::wait)).
+    pub fn stderr_text(&self) -> String {
+        self.stderr.lock().map(|text| text.clone()).unwrap_or_default()
+    }
+
+    /// Waits for the stderr reader (the process has exited or closed stderr).
+    fn join_stderr(&mut self) {
+        if let Some(reader) = self.stderr_reader.take() {
+            let _ = reader.join();
+        }
     }
 
     pub fn killer(&self) -> Killer {
@@ -101,17 +134,22 @@ impl Oracle {
         Ok(Some(line))
     }
 
-    /// Closes stdin and waits for the exit code (`None` if killed by a signal).
-    pub fn wait(mut self) -> io::Result<Option<i32>> {
+    /// Closes stdin, drains stdout, waits for the exit code (`None` if killed by a signal) and
+    /// returns it with the complete stderr text.
+    pub fn finish(&mut self) -> io::Result<(Option<i32>, String)> {
         self.stdin = None;
         // Drain what is left so the oracle cannot block on a full pipe.
         let mut rest = Vec::new();
         let _ = self.stdout.read_to_end(&mut rest);
-        let mut child = self
-            .child
-            .lock()
-            .map_err(|_| io::Error::other("oracle handle poisoned"))?;
-        Ok(child.wait()?.code())
+        let code = {
+            let mut child = self
+                .child
+                .lock()
+                .map_err(|_| io::Error::other("oracle handle poisoned"))?;
+            child.wait()?.code()
+        };
+        self.join_stderr();
+        Ok((code, self.stderr_text()))
     }
 
     pub fn kill(mut self) {
@@ -120,6 +158,7 @@ impl Oracle {
             let _ = child.kill();
             let _ = child.wait();
         }
+        self.join_stderr();
     }
 }
 
@@ -139,10 +178,42 @@ pub fn run_to_end(oracle: &PathBuf, args: &[String], input: &str) -> io::Result<
     let mut output = String::new();
     process.stdout.read_to_string(&mut output)?;
     let _ = writer.join();
-    match process.wait()? {
-        Some(0) => Ok(output),
-        code => Err(io::Error::other(format!(
-            "oracle {args:?} exited with {code:?}"
+    match process.finish()? {
+        (Some(0), _) => Ok(output),
+        (code, stderr) => Err(io::Error::other(format!(
+            "oracle {args:?} exited with {code:?}: {}",
+            stderr.trim()
         ))),
+    }
+}
+
+/// How an oracle run that did not produce its normal output ended, from its exit code and
+/// stderr (`docs/ORACLE_PROTOCOL.md`): exit 2 = refused (`oracle: game: <message>`), exit 1 =
+/// unexpected failure (`oracle: unexpected failure: <Type>: <message>` + stack trace).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OracleEnd {
+    Refused(String),
+    /// The first line of the exception: `<Type>: <message>`.
+    Exception(String),
+    Other(Option<i32>, String),
+}
+
+impl OracleEnd {
+    pub fn classify(code: Option<i32>, stderr: &str) -> OracleEnd {
+        // Only the line break is dropped: a message can end in spaces (a key " 01 ").
+        let first = stderr.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+        match code {
+            Some(2) => OracleEnd::Refused(
+                first
+                    .strip_prefix("oracle: game: ")
+                    .or_else(|| first.strip_prefix("oracle: "))
+                    .unwrap_or(first)
+                    .to_string(),
+            ),
+            Some(1) if first.starts_with("oracle: unexpected failure: ") => OracleEnd::Exception(
+                first["oracle: unexpected failure: ".len()..].to_string(),
+            ),
+            _ => OracleEnd::Other(code, stderr.trim().chars().take(600).collect()),
+        }
     }
 }

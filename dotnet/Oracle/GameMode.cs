@@ -179,6 +179,11 @@ internal sealed class GameMode
         {
             // Whatever is wrong with these settings will show up in the real game.
         }
+        finally
+        {
+            // The warm-up must leave no trace in the engine's static state.
+            EngineInternals.ClearTrackedExecutionTimes();
+        }
     }
 
     private async Task<int> Play()

@@ -1,0 +1,85 @@
+{
+ "note": "Cages (AnimalSpawn) are not traversable (ExtensionMethods.IsTraversable): an animal cannot walk back into its own cage (move_blocked) and a zookeeper finds no A* path through an occupied cage (zk_no_path, target dropped), so ApplyZookeeperConsequences (which has no on-spawn check) can never capture a caged animal; a1 leaves and walks, a3 eats, a2 never gets back.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:111111111\n130400041\n111111121\n111111121\n111111121\n111111121\n111111121\n141111141\n111121111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    2,
+    2
+   ]
+  ],
+  [
+   [
+    2,
+    3
+   ]
+  ],
+  [
+   [
+    2,
+    1
+   ]
+  ],
+  [],
+  [],
+  [
+   [
+    1,
+    4
+   ]
+  ],
+  [
+   [
+    3,
+    1
+   ]
+  ],
+  [
+   [
+    3,
+    3
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

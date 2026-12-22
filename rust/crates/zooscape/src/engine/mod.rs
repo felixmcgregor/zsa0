@@ -3,6 +3,7 @@
 
 pub mod astar;
 pub mod csharp;
+pub mod dotnet_config;
 pub mod dotnet_random;
 pub mod dump;
 pub mod game;

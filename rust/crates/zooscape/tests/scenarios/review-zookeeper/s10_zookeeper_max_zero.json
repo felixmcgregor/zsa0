@@ -1,0 +1,73 @@
+{
+ "description": "Zookeepers.Max=0: the first zookeeper is still added at start-up and plays; the zookeeper timer never counts down (Count 1 >= Max 0).",
+ "cages": [
+  [
+   1,
+   5
+  ],
+  [
+   4,
+   10
+  ],
+  [
+   11,
+   1
+  ],
+  [
+   11,
+   3
+  ]
+ ],
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 2,
+    "StdDev": 0,
+    "Min": 2,
+    "Max": 2
+   },
+   "Max": 0
+  },
+  "WorldMap": "string:1111111111111\n1111111111141\n1111112111111\n1111111111141\n1111111111111\n1400000030001\n1111011111111\n1111011111111\n1111011111111\n1111011111111\n1111411111111\n1111111111111\n1111111111111",
+  "MaxTicks": 100000
+ },
+ "map": null,
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

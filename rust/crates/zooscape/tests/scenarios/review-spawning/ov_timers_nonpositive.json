@@ -1,0 +1,30 @@
+{
+ "MaxTicks": 500,
+ "PowerUps": {
+  "SpawnInterval": {
+   "Mean": 0,
+   "StdDev": 2,
+   "Min": -3,
+   "Max": 2
+  },
+  "DistanceFromPlayers": 3,
+  "DistanceFromOtherPowerUps": 3
+ },
+ "Obstacles": {
+  "SpawnInterval": {
+   "Mean": -1,
+   "StdDev": 2,
+   "Min": -4,
+   "Max": 1
+  }
+ },
+ "Zookeepers": {
+  "SpawnInterval": {
+   "Mean": 1,
+   "StdDev": 3,
+   "Min": -2,
+   "Max": 4
+  },
+  "Max": 7
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "WorldMap": "generate:21|2|0.5|0.5",
+ "MaxTicks": 400,
+ "Obstacles": {
+  "SpawnInterval": {
+   "Mean": 8,
+   "StdDev": "-nan",
+   "Min": 2,
+   "Max": 20
+  }
+ }
+}

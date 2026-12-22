@@ -1,0 +1,66 @@
+{
+ "note": "Scavenger (5x5 box) next to another animal that eats a pellet inside the box in the same tick. t2: the eater has the older stamp (repeated command) and goes first, so the scavenger does not score that pellet (engine order [3,0,1,2] would have put the scavenger first). t3: the scavenger has the older stamp and scores the pellet the eater then removes.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Types": {
+    "Scavenger": {
+     "Value": 2,
+     "Duration": 3
+    }
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:11111111111\n14411111141\n17200000001\n12200000001\n12200000001\n12200000001\n11111111111\n11111111111\n11111311111\n11111111141\n11111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    2
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [
+   [
+    1,
+    2
+   ]
+  ],
+  [],
+  [],
+  []
+ ]
+}

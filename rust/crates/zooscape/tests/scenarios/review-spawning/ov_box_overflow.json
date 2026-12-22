@@ -1,0 +1,23 @@
+{
+ "MaxTicks": 800,
+ "PowerUps": {
+  "SpawnInterval": {
+   "Mean": 3,
+   "StdDev": 1,
+   "Min": 1,
+   "Max": 5
+  },
+  "DistanceFromPlayers": 2,
+  "DistanceFromOtherPowerUps": 2147483637
+ },
+ "Obstacles": {
+  "SpawnInterval": {
+   "Mean": 3,
+   "StdDev": 1,
+   "Min": 1,
+   "Max": 5
+  },
+  "DistanceFromPlayers": 46341,
+  "DistanceFromPlayerSpawnPoints": 2147483647
+ }
+}

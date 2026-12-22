@@ -1,0 +1,89 @@
+{
+ "note": "a3 in a corridor with the zookeeper: pick-up refused while holding (twice, once without moving), UseItem while standing on a power-up activates first and picks the new one up in the same tick, activation replaces an active power-up, an activated cloak makes the zookeeper drop its target in that tick, then a3 walks into the (idle) zookeeper standing on a Scavenger: picks it up, then is captured while cloaked; cloak and held Scavenger survive the capture.",
+ "settings": {
+  "MaxTicks": 60,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:11111111111\n14111111141\n11111111111\n11111111111\n11111111111\n11111211111\n11111111111\n14111111111\n11111111111\n13000706841\n11111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    3,
+    3
+   ]
+  ],
+  [],
+  [
+   [
+    3,
+    2
+   ]
+  ],
+  [
+   [
+    3,
+    5
+   ]
+  ],
+  [
+   [
+    3,
+    5
+   ]
+  ],
+  [
+   [
+    3,
+    3
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

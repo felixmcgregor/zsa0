@@ -42,9 +42,23 @@ internal static class EngineInternals
         "_lastCommand"
     );
 
+    // Helpers._timespans: the static store of Helpers.TrackExecutionTime, read at game over.
+    private static readonly FieldInfo TimespansField =
+        typeof(Helpers).GetField("_timespans", BindingFlags.Static | BindingFlags.NonPublic)
+        ?? throw new MissingFieldException(typeof(Helpers).FullName, "_timespans");
+
     private static FieldInfo Field(Type type, string name) =>
         type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new MissingFieldException(type.FullName, name);
+
+    /// <summary>
+    /// Empties Helpers' static execution-time store, as in a fresh engine process. Needed after
+    /// the oracle's own warm-up games: a tracked call that threw there (a spawn search on a map
+    /// without spawn cells) leaves an empty list behind, and WorkerService.GameOver would then
+    /// throw "Sequence contains no elements" in the real game.
+    /// </summary>
+    public static void ClearTrackedExecutionTimes() =>
+        ((System.Collections.IDictionary)TimespansField.GetValue(null)!).Clear();
 
     public static Random GetRandom(GlobalSeededRandomizer randomizer) =>
         (Random)RandomField.GetValue(randomizer)!;

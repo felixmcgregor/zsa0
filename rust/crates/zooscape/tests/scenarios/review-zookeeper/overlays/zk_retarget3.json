@@ -1,0 +1,27 @@
+{
+ "MaxTicks": 800,
+ "TicksBetweenZookeeperRetarget": 3,
+ "PowerUps": {
+  "SpawnInterval": {
+   "Mean": 15,
+   "StdDev": 4,
+   "Min": 6,
+   "Max": 24
+  },
+  "Types": {
+   "ChameleonCloak": {
+    "RarityWeight": 14,
+    "Duration": 6
+   }
+  }
+ },
+ "Zookeepers": {
+  "SpawnInterval": {
+   "Mean": 25,
+   "StdDev": 6,
+   "Min": 10,
+   "Max": 40
+  },
+  "Max": 8
+ }
+}

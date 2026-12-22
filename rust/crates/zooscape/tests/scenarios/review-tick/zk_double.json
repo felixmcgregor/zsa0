@@ -1,0 +1,88 @@
+{
+ "note": "Two zookeepers on the same cell: an animal walking into them is captured once (Any), score*0.9 once, CapturedCounter +1. Then two animals share a cell and the first zookeeper walks onto it: both captured (each TicksOnSpawn +1); the second zookeeper arriving on the same cell finds nobody.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 1,
+    "StdDev": 0,
+    "Min": 1,
+    "Max": 1
+   },
+   "Max": 2
+  }
+ },
+ "map": "string:111111111\n142222241\n122222221\n122322221\n122222221\n122222221\n122222221\n142222241\n111111111",
+ "seed": 1,
+ "ticks": [
+  [],
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ]
+  ],
+  [
+   [
+    0,
+    2
+   ]
+  ],
+  [
+   [
+    2,
+    2
+   ],
+   [
+    3,
+    1
+   ]
+  ],
+  [],
+  [],
+  [
+   [
+    2,
+    4
+   ],
+   [
+    3,
+    4
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

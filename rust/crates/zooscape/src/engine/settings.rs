@@ -4,6 +4,10 @@
 //! which is also what the oracle prints as `"settings"` on its init line, so the verifier can
 //! build a [`Settings`] from exactly what the real engine ran with.
 
+use super::dotnet_config::{
+    as_enumerable, child_keys, convert_double, convert_int32, non_finite_name,
+    parse_json_configuration, read_all_text, value as config_value, JsonConfigError, ProviderData,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -67,6 +71,7 @@ impl PowerUpType {
 #[serde(rename_all = "PascalCase", default)]
 pub struct SpawnIntervals {
     pub mean: i32,
+    #[serde(with = "named_f64")]
     pub std_dev: f64,
     pub min: i32,
     pub max: i32,
@@ -87,7 +92,9 @@ impl SpawnIntervals {
 #[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct ScoreStreakSettings {
+    #[serde(with = "named_f64")]
     pub multiplier_growth_factor: f64,
+    #[serde(with = "named_f64")]
     pub max: f64,
     pub reset_grace: i32,
 }
@@ -277,40 +284,108 @@ impl Settings {
         }
     }
 
-    /// These settings with a partial settings object (same JSON shape, e.g. the files in
-    /// `tests/settings/`) laid on top, like the oracle's `--settings` overlay: objects are
-    /// merged key by key, everything else is replaced.
-    ///
-    /// Unlike the .NET configuration binder this is case-sensitive and does not know the
-    /// binder's string conversions; use the oracle's init line when exactness matters.
+    /// These settings with a partial settings object laid on top, exactly like the oracle's
+    /// `--settings` overlay (and the engine host's configuration binder): see
+    /// [`with_layers`](Self::with_layers). The value is rendered as JSON text first, so numbers
+    /// are seen the way `serde_json` prints them (`5.0` stays a double, `1e3` was already turned
+    /// into `1000.0`); use [`with_overlay_text`](Self::with_overlay_text) for files, which keeps
+    /// their raw number text, comments and duplicate-key errors.
     pub fn with_overlay(&self, overlay: &Value) -> Result<Settings, SettingsError> {
-        fn merge(base: &mut Value, overlay: &Value) {
-            match (base, overlay) {
-                (Value::Object(base), Value::Object(overlay)) => {
-                    for (key, value) in overlay {
-                        merge(base.entry(key.clone()).or_insert(Value::Null), value);
-                    }
-                }
-                (base, overlay) => *base = overlay.clone(),
-            }
-        }
-        let overlay = match overlay.get("GameSettings") {
-            Some(section) if section.is_object() => section,
-            _ => overlay,
+        self.with_layers(&[SettingsLayer::from_value(overlay)?, SettingsLayer::new()])
+    }
+
+    /// These settings with a JSON settings file (its text) laid on top, exactly like the
+    /// oracle's `--settings FILE`: `with_layers(&[SettingsLayer::from_json_text(text)?, empty])`
+    /// (the empty layer stands for the oracle's command-line provider, which sorts the
+    /// `PowerUps.Types` keys once more).
+    pub fn with_overlay_text(&self, text: &str) -> Result<Settings, SettingsError> {
+        self.with_layers(&[SettingsLayer::from_json_text(text)?, SettingsLayer::new()])
+    }
+
+    /// The .NET configuration binder (`ConfigurationBinder.Bind`, binder 8.0.2) on a
+    /// `GameSettings` whose configuration has these settings as its first provider (the
+    /// engine's `appsettings.json`) and `layers` as the later ones, in order:
+    ///
+    /// * keys are case-insensitive, the last provider with a value wins;
+    /// * a value is converted like `Int32Converter` / `DoubleConverter` do it (trimmed;
+    ///   hexadecimal `#`, `0x`, `&h` for ints; `NaN`/`Infinity` for doubles; trailing `'\0'`s
+    ///   allowed), and one that does not convert fails the whole binding (first failure in
+    ///   property declaration order);
+    /// * a scalar for an object, children of a scalar, and unknown keys are ignored;
+    /// * `PowerUps.Types` gets one entry per key in the binder's order (each provider's keys
+    ///   sorted with `ConfigurationKeyComparer` by .NET's unstable `List.Sort`, case variants
+    ///   merged keeping the first): an entry with a value that does not convert is dropped
+    ///   silently, a key without children gives an all-zero entry, and a key that is not
+    ///   exactly a `PowerUpType` name makes the engine refuse to start.
+    ///
+    /// Errors carry the oracle's messages (`docs/ORACLE_PROTOCOL.md`; exit code 2, or 1 for
+    /// those starting with `unexpected failure`).
+    pub fn with_layers(&self, layers: &[SettingsLayer]) -> Result<Settings, SettingsError> {
+        let layer_data: Vec<&ProviderData> = layers.iter().map(|layer| &layer.data).collect();
+        let mut s = self.clone();
+        let binder = Binder {
+            layers: &layer_data,
         };
-        let mut merged = serde_json::to_value(self).map_err(|e| SettingsError(e.to_string()))?;
-        // Settings bound from configuration always have their `Types` in sorted key order.
-        if overlay
-            .pointer("/PowerUps/Types")
-            .is_some_and(|types| types.is_object())
-            && overlay.get(TYPES_ORDER_KEY).is_none()
-        {
-            if let Some(object) = merged.as_object_mut() {
-                object.remove(TYPES_ORDER_KEY);
-            }
+        binder.string("WorldMap", &mut s.world_map);
+        binder.int("StartGameTimeout", &mut s.start_game_timeout)?;
+        binder.int("TickDuration", &mut s.tick_duration)?;
+        binder.int("MaxTicks", &mut s.max_ticks)?;
+        binder.int("NumberOfBots", &mut s.number_of_bots)?;
+        binder.int("CommandQueueSize", &mut s.command_queue_size)?;
+        binder.int(
+            "TicksBetweenZookeeperRetarget",
+            &mut s.ticks_between_zookeeper_retarget,
+        )?;
+        binder.int("PointsPerPellet", &mut s.points_per_pellet)?;
+        binder.int("ScoreLossPercentage", &mut s.score_loss_percentage)?;
+        binder.double(
+            "ScoreStreak:MultiplierGrowthFactor",
+            &mut s.score_streak.multiplier_growth_factor,
+        )?;
+        binder.double("ScoreStreak:Max", &mut s.score_streak.max)?;
+        binder.int("ScoreStreak:ResetGrace", &mut s.score_streak.reset_grace)?;
+        binder.intervals("Zookeepers:SpawnInterval", &mut s.zookeepers.spawn_interval)?;
+        binder.int("Zookeepers:Max", &mut s.zookeepers.max)?;
+        binder.intervals("PowerUps:SpawnInterval", &mut s.power_ups.spawn_interval)?;
+        binder.int(
+            "PowerUps:DistanceFromPlayers",
+            &mut s.power_ups.distance_from_players,
+        )?;
+        binder.int(
+            "PowerUps:DistanceFromOtherPowerUps",
+            &mut s.power_ups.distance_from_other_power_ups,
+        )?;
+        let types = bind_power_up_types(self, &layer_data);
+        binder.intervals("Obstacles:SpawnInterval", &mut s.obstacles.spawn_interval)?;
+        binder.int(
+            "Obstacles:DistanceFromPlayers",
+            &mut s.obstacles.distance_from_players,
+        )?;
+        binder.int(
+            "Obstacles:DistanceFromPlayerSpawnPoints",
+            &mut s.obstacles.distance_from_player_spawn_points,
+        )?;
+        binder.int(
+            "Obstacles:DistanceFromOtherObstacles",
+            &mut s.obstacles.distance_from_other_obstacles,
+        )?;
+        binder.intervals(
+            "PelletRespawn:SpawnInterval",
+            &mut s.pellet_respawn.spawn_interval,
+        )?;
+        binder.int("Seed", &mut s.seed)?;
+        // PowerUpService constructor: PowerUpTypeExtensions.FromName(kv.Key) for every entry.
+        let mut bound = Vec::with_capacity(types.len());
+        for (name, params) in types {
+            let kind = PowerUpType::from_name(&name).ok_or_else(|| {
+                SettingsError(format!(
+                    "the engine cannot be constructed with these settings: ArgumentException: Invalid power up name: {name}"
+                ))
+            })?;
+            bound.push((kind, params));
         }
-        merge(&mut merged, overlay);
-        serde_json::from_value(merged).map_err(|e| SettingsError(e.to_string()))
+        s.power_ups.types = bound;
+        Ok(s)
     }
 
     /// The effective animal order: [`animal_order`](Self::animal_order), or the default one.
@@ -323,7 +398,8 @@ impl Settings {
     }
 }
 
-/// A settings object that cannot be read.
+/// A settings object that cannot be read, or settings the engine refuses. The messages of
+/// [`Settings::with_layers`] are the oracle's (without its `oracle: game: ` prefix).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SettingsError(pub String);
 
@@ -335,7 +411,213 @@ impl fmt::Display for SettingsError {
 
 impl std::error::Error for SettingsError {}
 
-const TYPES_ORDER_KEY: &str = "power_up_types_order";
+/// One configuration provider for [`Settings::with_layers`]: keys relative to the
+/// `GameSettings` section (`PowerUps:SpawnInterval:StdDev`, any case) with string values, in
+/// insertion order (which can matter for the order of `PowerUps.Types`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SettingsLayer {
+    data: ProviderData,
+}
+
+impl SettingsLayer {
+    pub fn new() -> SettingsLayer {
+        SettingsLayer::default()
+    }
+
+    /// What the oracle makes of its `--settings` file: the JSON configuration file is parsed
+    /// like `AddJsonStream` does (comments, trailing commas, raw number text, case-insensitive
+    /// duplicate keys are an error); if it has a `GameSettings` object with at least one key
+    /// below it, that object is the overlay, else the whole file; its keys and non-null values
+    /// are taken in `AsEnumerable` order.
+    pub fn from_json_text(text: &str) -> Result<SettingsLayer, SettingsError> {
+        let parsed = parse_json_configuration(text).map_err(|e| match e {
+            JsonConfigError::Format(message) => SettingsError(format!(
+                "--settings file is not valid JSON configuration: {message}"
+            )),
+            JsonConfigError::InvalidOperation(message) => SettingsError(format!(
+                "unexpected failure: System.InvalidOperationException: {message}"
+            )),
+        })?;
+        let wrapped = !child_keys(&[&parsed], Some(SECTION)).is_empty();
+        let root = wrapped.then_some(SECTION);
+        let mut data = ProviderData::new();
+        for (key, value) in as_enumerable(&parsed, root) {
+            if let Some(value) = value {
+                data.set(&key, Some(value));
+            }
+        }
+        Ok(SettingsLayer { data })
+    }
+
+    /// [`from_json_text`](Self::from_json_text) of a file's bytes decoded like
+    /// `File.ReadAllText` (byte order marks, invalid UTF-8 as U+FFFD).
+    pub fn from_json_bytes(bytes: &[u8]) -> Result<SettingsLayer, SettingsError> {
+        SettingsLayer::from_json_text(&read_all_text(bytes))
+    }
+
+    /// [`from_json_text`](Self::from_json_text) of the value as `serde_json` prints it.
+    pub fn from_value(value: &Value) -> Result<SettingsLayer, SettingsError> {
+        let text = serde_json::to_string(value).map_err(|e| SettingsError(e.to_string()))?;
+        SettingsLayer::from_json_text(&text)
+    }
+
+    /// Sets `key` (relative to `GameSettings`, e.g. `Seed`) like an in-memory provider entry.
+    pub fn set(&mut self, key: &str, value: &str) {
+        self.data.set(key, Some(value.to_string()));
+    }
+
+    /// The value of `key` (case-insensitive) in this layer.
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.data.get(key).and_then(|value| value.as_deref())
+    }
+
+    /// The entries in insertion order.
+    pub fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.data
+            .entries()
+            .iter()
+            .filter_map(|(key, value)| Some((key.as_str(), value.as_deref()?)))
+    }
+}
+
+const SECTION: &str = "GameSettings";
+
+/// Property lookups of [`Settings::with_layers`]. A property no layer has a value for keeps
+/// the base value (the base provider has every scalar property).
+struct Binder<'a> {
+    layers: &'a [&'a ProviderData],
+}
+
+impl Binder<'_> {
+    fn value(&self, path: &str) -> Option<&str> {
+        config_value(self.layers, path)
+    }
+
+    fn fail(path: &str, type_name: &str) -> SettingsError {
+        SettingsError(format!(
+            "settings cannot be bound to GameSettings: Failed to convert configuration value at '{SECTION}:{path}' to type '{type_name}'."
+        ))
+    }
+
+    fn string(&self, path: &str, target: &mut String) {
+        if let Some(value) = self.value(path) {
+            *target = value.to_string();
+        }
+    }
+
+    fn int(&self, path: &str, target: &mut i32) -> Result<(), SettingsError> {
+        if let Some(value) = self.value(path) {
+            *target = convert_int32(value).ok_or_else(|| Binder::fail(path, "System.Int32"))?;
+        }
+        Ok(())
+    }
+
+    fn double(&self, path: &str, target: &mut f64) -> Result<(), SettingsError> {
+        if let Some(value) = self.value(path) {
+            *target =
+                convert_double(value).ok_or_else(|| Binder::fail(path, "System.Double"))?;
+        }
+        Ok(())
+    }
+
+    fn intervals(&self, path: &str, target: &mut SpawnIntervals) -> Result<(), SettingsError> {
+        self.int(&format!("{path}:Mean"), &mut target.mean)?;
+        self.double(&format!("{path}:StdDev"), &mut target.std_dev)?;
+        self.int(&format!("{path}:Min"), &mut target.min)?;
+        self.int(&format!("{path}:Max"), &mut target.max)
+    }
+}
+
+/// `BindDictionary` for `PowerUps.Types` (`Dictionary<string, PowerUpParameters>`, initially
+/// empty): one entry per child key in `GetChildren` order. The base settings provide the keys
+/// `PowerUps:Types:<name>:RarityWeight|Value|Duration` of their types.
+fn bind_power_up_types(
+    base: &Settings,
+    layers: &[&ProviderData],
+) -> Vec<(String, PowerUpParameters)> {
+    const PATH: &str = "PowerUps:Types";
+    let mut base_data = ProviderData::new();
+    for (kind, p) in &base.power_ups.types {
+        let name = kind.name();
+        for (property, value) in [
+            ("RarityWeight", p.rarity_weight),
+            ("Value", p.value),
+            ("Duration", p.duration),
+        ] {
+            base_data.set(&format!("{PATH}:{name}:{property}"), Some(value.to_string()));
+        }
+    }
+    let mut providers: Vec<&ProviderData> = vec![&base_data];
+    providers.extend_from_slice(layers);
+    let mut entries = Vec::new();
+    'entries: for key in child_keys(&providers, Some(PATH)) {
+        let path = format!("{PATH}:{key}");
+        let mut params = PowerUpParameters::default();
+        // With children: a new PowerUpParameters bound property by property, and a conversion
+        // error is swallowed by BindDictionary (the entry is not added). Without children (a
+        // scalar value): a default instance.
+        if !child_keys(&providers, Some(&path)).is_empty() {
+            for (property, field) in [
+                ("RarityWeight", &mut params.rarity_weight),
+                ("Value", &mut params.value),
+                ("Duration", &mut params.duration),
+            ] {
+                if let Some(value) = config_value(&providers, &format!("{path}:{property}")) {
+                    match convert_int32(value) {
+                        Some(v) => *field = v,
+                        None => continue 'entries,
+                    }
+                }
+            }
+        }
+        entries.push((key, params));
+    }
+    entries
+}
+
+/// Doubles as System.Text.Json writes them with `AllowNamedFloatingPointLiterals` (what the
+/// oracle prints): numbers, or the strings `NaN`, `Infinity`, `-Infinity`.
+mod named_f64 {
+    use super::non_finite_name;
+    use serde::de::{self, Visitor};
+    use serde::{Deserializer, Serializer};
+    use std::fmt;
+
+    pub fn serialize<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+        match non_finite_name(*value) {
+            Some(name) => serializer.serialize_str(name),
+            None => serializer.serialize_f64(*value),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
+        struct NamedF64;
+        impl Visitor<'_> for NamedF64 {
+            type Value = f64;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a number or \"NaN\", \"Infinity\", \"-Infinity\"")
+            }
+            fn visit_f64<E: de::Error>(self, v: f64) -> Result<f64, E> {
+                Ok(v)
+            }
+            fn visit_i64<E: de::Error>(self, v: i64) -> Result<f64, E> {
+                Ok(v as f64)
+            }
+            fn visit_u64<E: de::Error>(self, v: u64) -> Result<f64, E> {
+                Ok(v as f64)
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<f64, E> {
+                match v {
+                    "NaN" => Ok(f64::NAN),
+                    "Infinity" => Ok(f64::INFINITY),
+                    "-Infinity" => Ok(f64::NEG_INFINITY),
+                    _ => Err(E::invalid_value(de::Unexpected::Str(v), &self)),
+                }
+            }
+        }
+        deserializer.deserialize_any(NamedF64)
+    }
+}
 
 // ---- JSON representation ----------------------------------------------------------------------
 
@@ -497,6 +779,94 @@ mod tests {
             "BigMooseJuice": {"RarityWeight": 4, "Value": 3, "Duration": 5}}}}"#;
         let s: Settings = serde_json::from_str(text).unwrap();
         assert_eq!(s.power_ups.types, Settings::competition().power_ups.types);
+    }
+
+    #[test]
+    fn overlay_keys_are_case_insensitive_and_values_are_converted() {
+        let s = Settings::competition()
+            .with_overlay_text(
+                r#"{"maxTicks": 333, "powerUps": {"distanceFromPlayers": "  7 "},
+                "PowerUps:SpawnInterval:StdDev": "NaN", "Seed": "0x10"}"#,
+            )
+            .unwrap();
+        assert_eq!(s.max_ticks, 333);
+        assert_eq!(s.power_ups.distance_from_players, 7);
+        assert!(s.power_ups.spawn_interval.std_dev.is_nan());
+        assert_eq!(s.seed, 16);
+        let s = Settings::competition()
+            .with_overlay_text(r#"{"gamesettings": {"MaxTicks": 7}, "MaxTicks": 9}"#)
+            .unwrap();
+        assert_eq!(s.max_ticks, 7);
+        let s = Settings::competition()
+            .with_overlay_text(r#"{"GameSettings": {"MaxTicks": {}}, "MaxTicks": 9}"#)
+            .unwrap();
+        assert_eq!(s.max_ticks, 2000);
+        let s = Settings::competition()
+            .with_overlay_text(r#"{"GameSettings": 5, "MaxTicks": 9, "PowerUps": 5}"#)
+            .unwrap();
+        assert_eq!(s.max_ticks, 9);
+    }
+
+    #[test]
+    fn overlay_errors_carry_the_oracle_messages() {
+        let err = |text: &str| Settings::competition().with_overlay_text(text).unwrap_err().0;
+        let max_ticks = "settings cannot be bound to GameSettings: Failed to convert configuration value at 'GameSettings:MaxTicks' to type 'System.Int32'.";
+        assert_eq!(err(r#"{"MaxTicks": 1e3}"#), max_ticks);
+        // The first failing property in declaration order is reported.
+        assert_eq!(
+            err(r#"{"PowerUps": {"SpawnInterval": {"StdDev": "&h2.5"}}, "MaxTicks": null}"#),
+            max_ticks
+        );
+        assert_eq!(
+            err(r#"{"MaxTicks": 1, "maxTicks": 2}"#),
+            "--settings file is not valid JSON configuration: A duplicate key 'maxTicks' was found."
+        );
+        assert_eq!(
+            err(r#"{"PowerUps": {"Types": {"powerPellet": {"RarityWeight": 1}}}}"#),
+            "the engine cannot be constructed with these settings: ArgumentException: Invalid power up name: powerPellet"
+        );
+        assert_eq!(
+            err(r#"{"PowerUps": {"Types": [{"RarityWeight": 1}]}}"#),
+            "the engine cannot be constructed with these settings: ArgumentException: Invalid power up name: 0"
+        );
+        assert!(err("{\"WorldMap\": \"\\ud800\"}")
+            .starts_with("unexpected failure: System.InvalidOperationException"));
+    }
+
+    #[test]
+    fn power_up_entries_with_bad_values_are_dropped() {
+        let s = Settings::competition()
+            .with_overlay_text(
+                r#"{"PowerUps": {"Types": {"Scavenger": {"RarityWeight": "x"},
+                "Foo": {"RarityWeight": "y"}, "PowerPellet": "", "ChameleonCloak": {"Value": {"a": 1}}}}}"#,
+            )
+            .unwrap();
+        let names: Vec<&str> = s.power_ups.types.iter().map(|(t, _)| t.name()).collect();
+        assert_eq!(names, ["BigMooseJuice", "ChameleonCloak", "PowerPellet"]);
+        assert_eq!(
+            s.power_ups.types[..],
+            Settings::competition().power_ups.types[..3]
+        );
+        // A key without children gives an all-zero entry (and a non-canonical name refuses).
+        let err = Settings::competition()
+            .with_overlay_text(r#"{"PowerUps": {"Types": {"Foo": 5}}}"#)
+            .unwrap_err();
+        assert!(err.0.ends_with("Invalid power up name: Foo"));
+    }
+
+    #[test]
+    fn non_finite_doubles_round_trip_as_named_literals() {
+        let mut s = Settings::competition();
+        s.score_streak.max = f64::INFINITY;
+        s.score_streak.multiplier_growth_factor = f64::NEG_INFINITY;
+        s.power_ups.spawn_interval.std_dev = f64::NAN;
+        let value = serde_json::to_value(&s).unwrap();
+        assert_eq!(value["ScoreStreak"]["Max"], "Infinity");
+        assert_eq!(value["ScoreStreak"]["MultiplierGrowthFactor"], "-Infinity");
+        assert_eq!(value["PowerUps"]["SpawnInterval"]["StdDev"], "NaN");
+        let back: Settings = serde_json::from_value(value).unwrap();
+        assert_eq!(back.score_streak.max, f64::INFINITY);
+        assert!(back.power_ups.spawn_interval.std_dev.is_nan());
     }
 
     #[test]

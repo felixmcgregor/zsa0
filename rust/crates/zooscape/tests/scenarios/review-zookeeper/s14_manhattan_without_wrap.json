@@ -1,0 +1,80 @@
+{
+ "description": "Animal 1 waits at (12,5) (Manhattan 8 from zk0 at (4,5), 5 across the edge); animal 0 comes out to (1,8) (Manhattan 6): zk0 picks animal 0 (no wrap in the distance) and chases it down x=1.",
+ "cages": [
+  [
+   1,
+   9
+  ],
+  [
+   9,
+   5
+  ],
+  [
+   11,
+   1
+  ],
+  [
+   11,
+   3
+  ]
+ ],
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "Max": 1
+  },
+  "WorldMap": "string:1111111111111\n1111111111141\n1111112111111\n1111111111141\n1111111111111\n0000300014000\n1011111111111\n1011111111111\n1011111111111\n1411111111111\n1111111111111\n1111111111111\n1111111111111",
+  "MaxTicks": 100000
+ },
+ "map": null,
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    1,
+    4
+   ]
+  ],
+  [],
+  [],
+  [
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ]
+  ],
+  [
+   [
+    0,
+    3
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

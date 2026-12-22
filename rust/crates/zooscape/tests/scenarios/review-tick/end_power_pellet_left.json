@@ -1,0 +1,49 @@
+{
+ "note": "The end check counts only CellContents.Pellet: a0 eats the last normal pellet at t3 while a power pellet and a Scavenger are still on the map -> game over at t3; ranking/winners compared.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:111111111\n140025741\n111111111\n111111111\n111131111\n111111111\n111111111\n140000041\n111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    3,
+    3
+   ]
+  ],
+  [],
+  [],
+  [],
+  []
+ ]
+}

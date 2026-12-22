@@ -31,6 +31,10 @@ pub struct BatchSummary {
     pub games_with_multiple_zookeepers: u64,
     pub ended_max_ticks: u64,
     pub ended_no_pellets: u64,
+    /// Games both engines refused to start (same reason), and games both ended with the same
+    /// engine exception at the same tick.
+    pub ended_refused: u64,
+    pub ended_exception: u64,
     pub games_with_silent_animal: u64,
     pub animal_orders: BTreeMap<String, u64>,
     pub wall: Duration,
@@ -83,6 +87,8 @@ impl BatchSummary {
         match outcome.ended {
             Some("max_ticks") => self.ended_max_ticks += 1,
             Some("no_pellets") => self.ended_no_pellets += 1,
+            Some("refused") => self.ended_refused += 1,
+            Some("exception") => self.ended_exception += 1,
             _ => {}
         }
         self.games_with_silent_animal += (outcome.never_commanded > 0) as u64;
@@ -115,6 +121,8 @@ impl BatchSummary {
         self.games_with_multiple_zookeepers += other.games_with_multiple_zookeepers;
         self.ended_max_ticks += other.ended_max_ticks;
         self.ended_no_pellets += other.ended_no_pellets;
+        self.ended_refused += other.ended_refused;
+        self.ended_exception += other.ended_exception;
         self.games_with_silent_animal += other.games_with_silent_animal;
         for (order, count) in &other.animal_orders {
             *self.animal_orders.entry(order.clone()).or_default() += count;
@@ -171,6 +179,8 @@ impl BatchSummary {
         cells.push(format!("{:<24}{:>8}", "max_zookeepers", self.max_zookeepers));
         cells.push(format!("{:<24}{:>8}", "ended_max_ticks", self.ended_max_ticks));
         cells.push(format!("{:<24}{:>8}", "ended_no_pellets", self.ended_no_pellets));
+        cells.push(format!("{:<24}{:>8}", "both_refused", self.ended_refused));
+        cells.push(format!("{:<24}{:>8}", "same_engine_exception", self.ended_exception));
         for row in cells.chunks(3) {
             text.push_str("  ");
             text.push_str(&row.join("   "));

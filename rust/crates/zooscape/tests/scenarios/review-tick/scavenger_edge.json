@@ -1,0 +1,80 @@
+{
+ "note": "Scavenger box near the map corners: the box is clamped to the map (no wrap-around), so pellets at x=9,10 / y=0,1 that a wrapping box would reach must not be scored. Also wraps the animal up through the top edge.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Types": {
+    "Scavenger": {
+     "Value": 2,
+     "Duration": 3
+    }
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:20711111112\n14411111141\n11111111111\n11111111111\n11111111111\n11111111111\n11111111111\n11111111111\n11111311111\n22211111142\n20221111122",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    1
+   ]
+  ],
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    3
+   ]
+  ],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ]
+  ],
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [],
+  [],
+  []
+ ]
+}

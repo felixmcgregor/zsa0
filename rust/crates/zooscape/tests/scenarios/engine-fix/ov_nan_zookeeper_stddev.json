@@ -1,0 +1,13 @@
+{
+ "WorldMap": "generate:21|2|0.5|0.5",
+ "MaxTicks": 400,
+ "Zookeepers": {
+  "SpawnInterval": {
+   "Mean": 30,
+   "StdDev": "NaN",
+   "Min": 10,
+   "Max": 60
+  },
+  "Max": 3
+ }
+}

@@ -1,6 +1,7 @@
 //! The oracle's `<STATE>` object for a [`Game`] (see `docs/ORACLE_PROTOCOL.md`): same keys, same
 //! value encodings, so the two can be compared with plain JSON equality.
 
+use super::dotnet_config::non_finite_name;
 use super::game::Game;
 use serde_json::{json, Map, Value};
 
@@ -35,7 +36,12 @@ impl Game {
                                 // fractional part.
                                 "value": integral_or_float(active.value),
                             })),
-                            "streak_mult": a.streak_mult,
+                            // Out.WriteDouble: a JSON number, or "NaN" / "Infinity" /
+                            // "-Infinity" as a string.
+                            "streak_mult": match non_finite_name(a.streak_mult) {
+                                Some(name) => json!(name),
+                                None => json!(a.streak_mult),
+                            },
                             "streak_missed": a.streak_missed,
                             "power_ups_used": a.power_ups_used,
                             "queue": a.queue.iter().map(|c| c.action).collect::<Vec<u8>>(),

@@ -1,0 +1,78 @@
+{
+ "note": "One animal walks a corridor laid out to hit: BMJ bonus on pellets (multiplier = BMJ Value 3), BMJ still applying in the tick it expires, power pellet without BMJ, streak cap (1->2.1->3.2->4.0), cool-down on empty cells, power pellet eaten when the grace is used up (the cool-down in the else-branch resets the streak before the power pellet is scored), BMJ bonus on a power pellet (multiplier = PowerPellet Value 10), wrap-around onto a pellet, blocked moves into the own cage.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Types": {
+    "BigMooseJuice": {
+     "Value": 3,
+     "Duration": 2
+    },
+    "PowerPellet": {
+     "Value": 10
+    }
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:111111111111111\n248225200058522\n111111111111111\n111111111111111\n111111111111111\n111111111111141\n111111111111111\n111111131111111\n111111111111111\n111111121111111\n111111111111111\n111111111111111\n111111111111111\n141111111111141\n111111111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

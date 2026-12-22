@@ -1,0 +1,95 @@
+{
+ "settings": {
+  "WorldMap": "string:742111222\n222111222\n512141122\n111111111\n111131111\n111111111\n221141212\n222111522\n222111247",
+  "PointsPerPellet": 17,
+  "ScoreStreak": {
+   "MultiplierGrowthFactor": 0.37,
+   "Max": 2.9,
+   "ResetGrace": 1
+  },
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 1000,
+    "StdDev": 0,
+    "Min": 1000,
+    "Max": 1000
+   },
+   "Types": {
+    "Scavenger": {
+     "Value": 2,
+     "Duration": 3
+    },
+    "PowerPellet": {
+     "Value": 7
+    }
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 1000,
+    "StdDev": 0,
+    "Min": 1000,
+    "Max": 1000
+   }
+  }
+ },
+ "map": null,
+ "seed": 11,
+ "ticks": [
+  [
+   [
+    0,
+    3
+   ],
+   [
+    3,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    4
+   ],
+   [
+    3,
+    3
+   ]
+  ],
+  [
+   [
+    0,
+    5
+   ],
+   [
+    3,
+    5
+   ]
+  ],
+  [],
+  [],
+  [
+   [
+    0,
+    3
+   ],
+   [
+    3,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    2
+   ],
+   [
+    3,
+    1
+   ]
+  ],
+  [],
+  [],
+  []
+ ]
+}

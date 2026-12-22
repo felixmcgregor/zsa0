@@ -1,0 +1,85 @@
+{
+ "description": "TicksBetweenZookeeperRetarget=1 (every zookeeper re-picks every tick). zk0 captures animal 0 at (2,5) in tick 6; zk1 at (4,5) then picks among {0 at its cage (1,5) d=3 (stale IsViable), 1 at (4,9) d=4}: picks 0, A* null, stays Idle. If the capture refreshed IsViable, zk1 would pick animal 1 and step Down.",
+ "cages": [
+  [
+   1,
+   5
+  ],
+  [
+   4,
+   10
+  ],
+  [
+   11,
+   1
+  ],
+  [
+   11,
+   3
+  ]
+ ],
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 1,
+    "StdDev": 0,
+    "Min": 1,
+    "Max": 1
+   },
+   "Max": 2
+  },
+  "TicksBetweenZookeeperRetarget": 1,
+  "WorldMap": "string:1111111111111\n1111111111141\n1111112111111\n1111111111141\n1111111111111\n1400000030001\n1111011111111\n1111011111111\n1111011111111\n1111011111111\n1111411111111\n1111111111111\n1111111111111",
+  "MaxTicks": 100000
+ },
+ "map": null,
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    3
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

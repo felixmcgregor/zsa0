@@ -1,0 +1,88 @@
+{
+ "description": "zk0 and zk1 both chase animal 0 along a corridor; zk0 captures it in tick 6 while zk1 (one step behind, target 0, counter 4) then gets a null A* path to the cage: target dropped, zk1 stays, counter stays 4. Tick 7: animal 0 re-enters the corridor at once and walks into zk0 (capture by animal move); zk0 keeps its target until it is not viable.",
+ "cages": [
+  [
+   1,
+   5
+  ],
+  [
+   4,
+   10
+  ],
+  [
+   11,
+   1
+  ],
+  [
+   11,
+   3
+  ]
+ ],
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 1,
+    "StdDev": 0,
+    "Min": 1,
+    "Max": 1
+   },
+   "Max": 2
+  },
+  "WorldMap": "string:1111111111111\n1111111111141\n1111112111111\n1111111111141\n1111111111111\n1400000030001\n1111011111111\n1111011111111\n1111011111111\n1111011111111\n1111411111111\n1111111111111\n1111111111111",
+  "MaxTicks": 100000
+ },
+ "map": null,
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

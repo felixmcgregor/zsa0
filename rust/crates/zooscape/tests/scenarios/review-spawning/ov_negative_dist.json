@@ -1,0 +1,24 @@
+{
+ "WorldMap": "generate:31|11|1|1",
+ "MaxTicks": 600,
+ "PowerUps": {
+  "SpawnInterval": {
+   "Mean": 2,
+   "StdDev": 1,
+   "Min": 1,
+   "Max": 4
+  },
+  "DistanceFromPlayers": -3,
+  "DistanceFromOtherPowerUps": -1
+ },
+ "Obstacles": {
+  "SpawnInterval": {
+   "Mean": 3,
+   "StdDev": 1,
+   "Min": 1,
+   "Max": 5
+  },
+  "DistanceFromPlayers": -2147483648,
+  "DistanceFromPlayerSpawnPoints": -5
+ }
+}

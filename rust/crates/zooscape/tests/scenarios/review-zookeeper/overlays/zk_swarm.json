@@ -1,0 +1,48 @@
+{
+ "WorldMap": "generate:21|2|0.5|0.5",
+ "MaxTicks": 600,
+ "TicksBetweenZookeeperRetarget": 1,
+ "PowerUps": {
+  "SpawnInterval": {
+   "Mean": 6,
+   "StdDev": 2,
+   "Min": 2,
+   "Max": 10
+  },
+  "DistanceFromPlayers": 3,
+  "DistanceFromOtherPowerUps": 2,
+  "Types": {
+   "ChameleonCloak": {
+    "RarityWeight": 12,
+    "Value": 0,
+    "Duration": 4
+   },
+   "PowerPellet": {
+    "RarityWeight": 4
+   },
+   "Scavenger": {
+    "RarityWeight": 1
+   },
+   "BigMooseJuice": {
+    "RarityWeight": 2
+   }
+  }
+ },
+ "Zookeepers": {
+  "SpawnInterval": {
+   "Mean": 5,
+   "StdDev": 2,
+   "Min": 2,
+   "Max": 8
+  },
+  "Max": 10
+ },
+ "PelletRespawn": {
+  "SpawnInterval": {
+   "Mean": 15,
+   "StdDev": 4,
+   "Min": 8,
+   "Max": 25
+  }
+ }
+}

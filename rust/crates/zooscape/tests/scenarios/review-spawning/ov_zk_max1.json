@@ -1,0 +1,12 @@
+{
+ "MaxTicks": 300,
+ "Zookeepers": {
+  "SpawnInterval": {
+   "Mean": 3,
+   "StdDev": 1,
+   "Min": 1,
+   "Max": 5
+  },
+  "Max": 1
+ }
+}

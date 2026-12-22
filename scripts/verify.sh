@@ -2,13 +2,16 @@
 # Proves the Rust Zooscape engine (rust/crates/zooscape) against the real C# engine, run in
 # lockstep through the oracle (dotnet/Oracle): RNG, map generator and A* primitives, then
 # full games with command fuzzers under competition settings and the overlays in
-# rust/crates/zooscape/tests/settings. Every state is compared in full after every tick.
+# rust/crates/zooscape/tests/settings, then every file under rust/crates/zooscape/tests/scenarios
+# (scripts, overlays, world files and settings binding corpora; see zs-verify's scenarios.rs).
+# Every state is compared in full after every tick.
 #
-# Usage: scripts/verify.sh [--quick] [--scale X] [--jobs J] [--skip-prims]
-#   --quick       a tenth of the standard sizes (same as --scale 0.1)
-#   --scale X     multiply every batch size by X (1 = the standard suite, about an hour)
-#   --jobs J      parallel games (default: min(8, logical CPUs))
-#   --skip-prims  only the game batches
+# Usage: scripts/verify.sh [--quick] [--scale X] [--jobs J] [--skip-prims] [--skip-scenarios]
+#   --quick           a tenth of the standard sizes (same as --scale 0.1)
+#   --scale X         multiply every batch size by X (1 = the standard suite, over an hour)
+#   --jobs J          parallel games (default: min(8, logical CPUs))
+#   --skip-prims      no primitive checks
+#   --skip-scenarios  nothing from tests/scenarios
 #
 # Builds zs-verify (release) and, when it is missing or older than its sources, the oracle
 # (needs dotnet). The full output goes to runs/verify/suite-<time>.log; repro files of
@@ -25,8 +28,8 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --quick) args+=(--scale 0.1) ;;
         --scale|--jobs) args+=("$1" "${2:?$1 needs a value}"); shift ;;
-        --skip-prims) args+=("$1") ;;
-        -h|--help) sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --skip-prims|--skip-scenarios) args+=("$1") ;;
+        -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "verify.sh: unknown option $1 (see --help)" >&2; exit 2 ;;
     esac
     shift

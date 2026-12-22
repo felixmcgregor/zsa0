@@ -1,0 +1,71 @@
+{
+ "note": "Variant of zk_stale_viable: in the capture tick the second zookeeper sees a tie at distance 4 between the captured (stale IsViable, now caged) a0 and a1 -> no target. Without the stale viability it would target a1.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 2,
+    "StdDev": 0,
+    "Min": 2,
+    "Max": 2
+   },
+   "Max": 2
+  }
+ },
+ "map": "string:111111111\n142222241\n122222221\n122322221\n122222221\n122222221\n122222221\n142222241\n111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  [
+   [
+    1,
+    1
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

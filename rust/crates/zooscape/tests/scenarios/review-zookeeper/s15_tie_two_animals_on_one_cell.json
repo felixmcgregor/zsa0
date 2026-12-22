@@ -1,0 +1,80 @@
+{
+ "description": "Animals 0 and 1 step out of their cages onto the same cell (2,5), distance 4 from zk0 at (6,5): the tie counts animals (reference keys), not cells, so zk0 idles in ticks 1-2; in tick 3 animal 0 steps to (3,5), is picked and caught.",
+ "cages": [
+  [
+   1,
+   5
+  ],
+  [
+   2,
+   4
+  ],
+  [
+   11,
+   5
+  ],
+  [
+   11,
+   9
+  ]
+ ],
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "Max": 1
+  },
+  "WorldMap": "string:1111111111111\n1111111111111\n1112111111111\n1111111111111\n1141111111111\n1400003000041\n1111111111111\n1111111111111\n1111111111111\n1111111111141\n1111111111111\n1111111111111\n1111111111111",
+  "MaxTicks": 100000
+ },
+ "map": null,
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  [
+   [
+    0,
+    2
+   ]
+  ],
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    2
+   ]
+  ],
+  [],
+  [],
+  [],
+  []
+ ]
+}

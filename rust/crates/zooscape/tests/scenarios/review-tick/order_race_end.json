@@ -1,0 +1,99 @@
+{
+ "note": "Race for one pellet per corridor at tick 4. Row 1: a2 repeats its tick-1 command (oldest stamp) while a0 sends a fresh command each tick -> a2 must eat (engine order [3,0,1,2] would give a0). Row 9: a1 pops a 4-command backlog from tick 1 while a3 sends fresh commands -> a1 must eat. Both pellets are the last ones: the game ends at tick 4 (no pellets); ranking has score ties (reverse engine order) and OrderedWinners needs the FirstCommand tie-break twice.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:11111111111\n14000200041\n11111111111\n11111111111\n11111111111\n11111311111\n11111111111\n11111111111\n11111111111\n14000200041\n11111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    2,
+    3
+   ],
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    4
+   ],
+   [
+    1,
+    4
+   ],
+   [
+    1,
+    4
+   ],
+   [
+    1,
+    4
+   ],
+   [
+    3,
+    3
+   ]
+  ],
+  [
+   [
+    0,
+    4
+   ],
+   [
+    3,
+    3
+   ]
+  ],
+  [
+   [
+    0,
+    4
+   ],
+   [
+    3,
+    3
+   ]
+  ],
+  [
+   [
+    0,
+    4
+   ],
+   [
+    3,
+    3
+   ]
+  ],
+  [],
+  [],
+  [],
+  []
+ ]
+}

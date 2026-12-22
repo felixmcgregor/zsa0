@@ -1,0 +1,62 @@
+{
+ "note": "Two zookeepers. In the tick in which zookeeper 1 captures a0, a0 keeps IsViable=true for the rest of the tick; zookeeper 2 (spawned the tick before, no target) therefore still considers a0 (now at its cage, distance 4) and picks it over a3 (distance 6); the A* to the cage fails, so zookeeper 2 ends the tick with no target and does not move. A port that refreshed viability on capture would send zookeeper 2 after a3 in that tick.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 2,
+    "StdDev": 0,
+    "Min": 2,
+    "Max": 2
+   },
+   "Max": 2
+  }
+ },
+ "map": "string:111111111\n142222241\n122222221\n122322221\n122222221\n122222221\n122222221\n142222241\n111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ],
+   [
+    3,
+    3
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

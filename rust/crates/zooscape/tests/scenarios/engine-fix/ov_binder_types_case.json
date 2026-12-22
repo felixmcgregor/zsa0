@@ -1,0 +1,27 @@
+{
+ "WorldMap": "generate:21|2|0.5|0.5",
+ "MaxTicks": 500,
+ "PowerUps": {
+  "SpawnInterval": {
+   "Mean": 6,
+   "StdDev": 2,
+   "Min": 2,
+   "Max": 10
+  },
+  "DistanceFromPlayers": 2,
+  "DistanceFromOtherPowerUps": 2,
+  "Types": {
+   "scavenger": {
+    "RarityWeight": 3,
+    "Value": 1,
+    "Duration": 2
+   },
+   "POWERPELLET": {
+    "Value": 9
+   },
+   "BigMooseJuice": {
+    "RarityWeight": 1
+   }
+  }
+ }
+}

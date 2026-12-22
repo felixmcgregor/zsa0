@@ -1,0 +1,20 @@
+{
+ "WorldMap": "generate:21|2|0.5|0.5",
+ "MaxTicks": 500,
+ "PowerUps": {
+  "SpawnInterval": {
+   "Mean": 5,
+   "StdDev": 2,
+   "Min": 2,
+   "Max": 9
+  },
+  "DistanceFromPlayers": 2,
+  "DistanceFromOtherPowerUps": 2,
+  "Types": {
+   "ChameleonCloak": {
+    "Duration": "forever"
+   },
+   "Scavenger": "x"
+  }
+ }
+}

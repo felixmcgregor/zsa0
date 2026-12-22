@@ -1,0 +1,22 @@
+{
+  "WorldMap": "generate:15|2|0.3|0.7",
+  "MaxTicks": 500,
+  "NumberOfBots": 2,
+  "CommandQueueSize": 0,
+  "PointsPerPellet": 11,
+  "ScoreLossPercentage": 55,
+  "ScoreStreak": {"MultiplierGrowthFactor": 0.3, "Max": 2.2, "ResetGrace": 0},
+  "PowerUps": {
+    "SpawnInterval": {"Mean": 6, "StdDev": 2, "Min": 2, "Max": 10},
+    "DistanceFromPlayers": 2,
+    "DistanceFromOtherPowerUps": 3,
+    "Types": {
+      "PowerPellet": {"RarityWeight": 2, "Value": 5, "Duration": 0},
+      "ChameleonCloak": {"RarityWeight": 4, "Value": 0, "Duration": 1},
+      "Scavenger": {"RarityWeight": 4, "Value": 9, "Duration": 1},
+      "BigMooseJuice": {"RarityWeight": 4, "Value": 2, "Duration": 0}
+    }
+  },
+  "Zookeepers": {"SpawnInterval": {"Mean": 25, "StdDev": 8, "Min": 5, "Max": 40}, "Max": 4},
+  "PelletRespawn": {"SpawnInterval": {"Mean": 2, "StdDev": 2, "Min": 0, "Max": 5}}
+}

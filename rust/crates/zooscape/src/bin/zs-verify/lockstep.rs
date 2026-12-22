@@ -2,7 +2,7 @@
 //! complete internal state is compared after every tick.
 
 use crate::drivers::Drivers;
-use crate::oracle::Oracle;
+use crate::oracle::{Oracle, OracleEnd};
 use crate::util::{json_diff, repo_root, strict_eq, SplitMix};
 use serde_json::{json, Value};
 use std::io::{BufWriter, Write};
@@ -12,10 +12,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use zooscape::engine::dump::state_hash;
 use zooscape::engine::game::{events, Game};
-use zooscape::engine::settings::Settings;
+use zooscape::engine::settings::{Settings, SettingsLayer};
 
 /// Seconds without a line from the oracle before it is considered hung and killed.
 const ORACLE_TIMEOUT_SECS: u64 = 120;
+
+/// Draw limit for the spawn searches of a tick in which the oracle threw (that tick prints no
+/// RNG log). A search that ends in an exception has succeeded first (or had no cells to draw
+/// from), well within the engine's 10 ms, so a large cap reproduces it.
+const EXCEPTION_TICK_CAP: u32 = 1_000_000;
 
 /// An explicit command list per tick (`zs-verify game --script FILE`):
 /// `{"settings": {...overlay...}|null, "map": "<WorldMap>"|null, "seed": n,
@@ -291,15 +296,14 @@ fn play(oracle_path: &Path, job: &GameJob, outcome: &mut GameOutcome) -> Result<
         args.push("--search-cap".into());
         args.push(cap.to_string());
     }
+    // The settings the Rust engine runs with, bound from the same file and command-line values
+    // as the oracle's (not taken from the oracle): `Err` = the Rust side refuses them.
+    let rust_settings = bind_settings(job, settings_file.as_deref(), map.as_deref())?;
     if guids.is_none() && job.random_guids {
-        // The oracle wants exactly NumberOfBots GUIDs: the overlay's value, else the
-        // competition's four.
-        let bots = settings_file
+        // The oracle wants exactly NumberOfBots GUIDs.
+        let bots = rust_settings
             .as_ref()
-            .and_then(|path| std::fs::read_to_string(path).ok())
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|overlay| overlay["NumberOfBots"].as_u64())
-            .unwrap_or(4) as usize;
+            .map_or(4, |settings| settings.number_of_bots.max(0) as usize);
         guids = Some(random_guids(&mut driver_rng, bots));
     }
     if let Some(guids) = guids {
@@ -334,13 +338,18 @@ fn play(oracle_path: &Path, job: &GameJob, outcome: &mut GameOutcome) -> Result<
     let clock = Instant::now();
     let beat = || heartbeat.store(clock.elapsed().as_secs(), Ordering::Relaxed);
 
-    let result = lockstep(job, &mut oracle, outcome, &mut driver_rng, &beat);
+    let result = lockstep(job, &mut oracle, outcome, &mut driver_rng, &beat, &rust_settings);
     finished.store(true, Ordering::Relaxed);
     let result = match result {
-        Ok(()) => match oracle.wait() {
-            Ok(Some(0)) => Ok(()),
-            code => Err(error(format!("oracle exit code {code:?} after the game"))),
+        Ok(Finish::Running) => match oracle.finish() {
+            Ok((Some(0), _)) => Ok(()),
+            Ok((code, stderr)) => Err(error(format!(
+                "oracle exit code {code:?} after the game: {}",
+                stderr.trim().lines().next().unwrap_or("")
+            ))),
+            Err(e) => Err(error(format!("waiting for the oracle: {e}"))),
         },
+        Ok(Finish::Exited) => Ok(()),
         Err(status) => {
             oracle.kill();
             Err(status)
@@ -351,6 +360,133 @@ fn play(oracle_path: &Path, job: &GameJob, outcome: &mut GameOutcome) -> Result<
         let _ = std::fs::remove_file(path);
     }
     result
+}
+
+/// The Rust side of the oracle's settings: competition settings (= the engine's
+/// appsettings.json), the overlay file decoded and parsed like the oracle reads it, then the
+/// oracle's command-line values (`GameSettings:Seed`, `TickDuration`, `WorldMap`, `MaxTicks`).
+/// The inner `Err` is the Rust binding's refusal, with the oracle's message.
+fn bind_settings(
+    job: &GameJob,
+    settings_file: Option<&Path>,
+    map: Option<&str>,
+) -> Result<Result<Settings, String>, Status> {
+    let mut layers = Vec::new();
+    if let Some(path) = settings_file {
+        let bytes = std::fs::read(path)
+            .map_err(|e| Status::Error(format!("cannot read {}: {e}", path.display())))?;
+        match SettingsLayer::from_json_bytes(&bytes) {
+            Ok(layer) => layers.push(layer),
+            Err(e) => return Ok(Err(e.0)),
+        }
+    }
+    let mut command_line = SettingsLayer::new();
+    command_line.set("Seed", &job.seed.to_string());
+    command_line.set("TickDuration", "1");
+    if let Some(map) = map {
+        command_line.set("WorldMap", map);
+    }
+    if let Some(max_ticks) = job.max_ticks {
+        command_line.set("MaxTicks", &max_ticks.to_string());
+    }
+    layers.push(command_line);
+    Ok(Settings::competition()
+        .with_layers(&layers)
+        .map_err(|e| e.0))
+}
+
+/// Whether the oracle's refusal to start (its message without `oracle: game: `) and the Rust
+/// binding's refusal are the same: identical messages, except that for JSON syntax errors only
+/// the kind is compared (System.Text.Json's wording and positions are not reproduced).
+pub fn binding_refusals_agree(oracle: &str, rust: &str) -> bool {
+    const JSON: &str = "--settings file is not valid JSON configuration: ";
+    match (oracle.strip_prefix(JSON), rust.strip_prefix(JSON)) {
+        (Some(o), Some(r)) => {
+            let exact = |m: &str| m.starts_with("A duplicate key") || m.starts_with("Top-level");
+            if exact(o) || exact(r) {
+                o == r
+            } else {
+                true
+            }
+        }
+        _ => oracle == rust,
+    }
+}
+
+/// Oracle refusals that mean "the engine (or its host) cannot start with these settings",
+/// which is what a [`Game::try_new`] error stands for.
+pub fn is_engine_refusal(oracle: &str) -> bool {
+    [
+        "the engine cannot be constructed with these settings: ",
+        "the engine refused animal",
+        "the engine failed to add animal",
+        "the engine refused the first zookeeper",
+        "--guids has ",
+    ]
+    .iter()
+    .any(|prefix| oracle.starts_with(prefix))
+}
+
+/// How the game ended for [`lockstep`]'s caller.
+enum Finish {
+    /// The oracle is still running (it exits once its stdin is closed).
+    Running,
+    /// The oracle has exited and its end agreed with the Rust side.
+    Exited,
+}
+
+fn simple_mismatch(job: &GameJob, outcome: &GameOutcome, kind: &str, detail: &str) -> Status {
+    let text = format!(
+        "MISMATCH [{}] seed {}: {kind}\n  drivers: {}\n  {}\n",
+        job.label,
+        job.seed,
+        outcome.drivers,
+        detail.replace('\n', "\n  ")
+    );
+    eprint!("{text}");
+    Status::Mismatch(text)
+}
+
+/// The oracle printed no init line: it refused the game or threw while starting it. Agrees if
+/// the Rust side refuses for the same reason.
+fn agree_on_refusal(
+    job: &GameJob,
+    outcome: &mut GameOutcome,
+    end: OracleEnd,
+    rust_settings: &Result<Settings, String>,
+) -> Result<Finish, Status> {
+    let rust = match rust_settings {
+        Err(message) => Err(message.clone()),
+        Ok(settings) => match Game::try_new(settings, job.seed) {
+            Ok(_) => Ok(()),
+            Err(e) => Err(format!("Game::try_new: {e}")),
+        },
+    };
+    let agrees = match (&end, &rust, rust_settings) {
+        (OracleEnd::Refused(oracle), Err(rust), Err(_)) => binding_refusals_agree(oracle, rust),
+        (OracleEnd::Refused(oracle), Err(_), Ok(_)) => is_engine_refusal(oracle),
+        (OracleEnd::Exception(oracle), Err(rust), Err(_)) => {
+            rust.strip_prefix("unexpected failure: ") == Some(oracle.as_str())
+        }
+        _ => false,
+    };
+    if agrees {
+        outcome.ended = Some("refused");
+        Ok(Finish::Exited)
+    } else {
+        Err(simple_mismatch(
+            job,
+            outcome,
+            "start-up",
+            &format!(
+                "oracle: {end:?}\nrust:   {}",
+                match &rust {
+                    Ok(()) => "starts the game".to_string(),
+                    Err(e) => format!("refuses: {e}"),
+                }
+            ),
+        ))
+    }
 }
 
 /// Optional per-game output files.
@@ -415,30 +551,63 @@ fn lockstep(
     outcome: &mut GameOutcome,
     driver_rng: &mut SplitMix,
     beat: &dyn Fn(),
-) -> Result<(), Status> {
+    rust_settings: &Result<Settings, String>,
+) -> Result<Finish, Status> {
     let error = |message: String| Status::Error(message);
-    let read = |oracle: &mut Oracle, what: &str| -> Result<Value, Status> {
-        let line = oracle
-            .read_line()
-            .map_err(|e| error(format!("reading the oracle's {what} line: {e}")))?
-            .ok_or_else(|| error(format!("the oracle closed its output before the {what} line")))?;
-        serde_json::from_str(&line)
-            .map_err(|e| error(format!("the oracle's {what} line is not JSON ({e}): {line:.300}")))
-    };
 
     // ---- init ----
-    let init = read(oracle, "init")?;
+    let first = oracle
+        .read_line()
+        .map_err(|e| error(format!("reading the oracle's init line: {e}")))?;
     beat();
+    let Some(first) = first else {
+        let (code, stderr) = oracle
+            .finish()
+            .map_err(|e| error(format!("waiting for the oracle: {e}")))?;
+        return agree_on_refusal(job, outcome, OracleEnd::classify(code, &stderr), rust_settings);
+    };
+    let init: Value = serde_json::from_str(&first)
+        .map_err(|e| error(format!("the oracle's init line is not JSON ({e}): {first:.300}")))?;
     if init["type"] != "init" {
         return Err(error(format!("expected an init line, got type {}", init["type"])));
     }
-    let mut settings: Settings = serde_json::from_value(init["settings"].clone())
+    let oracle_settings: Settings = serde_json::from_value(init["settings"].clone())
         .map_err(|e| error(format!("cannot read the oracle's settings: {e}")))?;
+    let mut settings = match rust_settings {
+        Ok(settings) => settings.clone(),
+        Err(message) => {
+            return Err(simple_mismatch(
+                job,
+                outcome,
+                "settings binding",
+                &format!("the oracle started the game; the Rust binding refuses: {message}"),
+            ))
+        }
+    };
+    // The binding itself: every value, and the order of PowerUps.Types.
+    let (oracle_json, rust_json) = (
+        serde_json::to_value(&oracle_settings).unwrap_or(Value::Null),
+        serde_json::to_value(&settings).unwrap_or(Value::Null),
+    );
+    if !strict_eq(&oracle_json, &rust_json) {
+        let differences = json_diff(&oracle_json, &rust_json, 12)
+            .into_iter()
+            .map(|(path, o, r)| format!("{path}: oracle {o}, rust {r}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        return Err(simple_mismatch(job, outcome, "settings binding", &differences));
+    }
     settings.animal_order = serde_json::from_value(init["engine_animal_order"].clone())
         .map_err(|e| error(format!("cannot read engine_animal_order: {e}")))?;
     outcome.animal_order = settings.animal_order.clone();
-    let mut game = Game::try_new(&settings, job.seed)
-        .map_err(|e| error(format!("the Rust engine rejects settings the oracle accepted: {e}")))?;
+    let mut game = Game::try_new(&settings, job.seed).map_err(|e| {
+        simple_mismatch(
+            job,
+            outcome,
+            "start-up",
+            &format!("the oracle started the game; Game::try_new refuses: {e}"),
+        )
+    })?;
     if let Some(cap) = job.search_cap {
         game.search_cap = cap;
     }
@@ -537,7 +706,7 @@ fn lockstep(
                     outcome.never_commanded =
                         game.animals.iter().filter(|a| a.first_cmd_seq.is_none()).count();
                     recorder.finish()?;
-                    return Ok(());
+                    return Ok(Finish::Running);
                 }
             },
         };
@@ -553,7 +722,40 @@ fn lockstep(
         oracle
             .send_line(&wire.to_string())
             .map_err(|e| error(format!("writing commands to the oracle: {e}")))?;
-        let line = read(oracle, "tick")?;
+        let Some(text) = oracle
+            .read_line()
+            .map_err(|e| error(format!("reading the oracle's tick line: {e}")))?
+        else {
+            // No tick line: the engine threw in this tick (or the oracle died).
+            let (code, stderr) = oracle
+                .finish()
+                .map_err(|e| error(format!("waiting for the oracle: {e}")))?;
+            let end = OracleEnd::classify(code, &stderr);
+            game.search_cap = EXCEPTION_TICK_CAP;
+            game.tick_replay(&[]);
+            let agrees = matches!(
+                (&end, game.failure),
+                (OracleEnd::Exception(oracle), Some(failure)) if *oracle == failure.to_string()
+            );
+            let _ = recorder.finish();
+            if agrees {
+                outcome.ended = Some("exception");
+                return Ok(Finish::Exited);
+            }
+            return Err(simple_mismatch(
+                job,
+                outcome,
+                "engine exception",
+                &format!(
+                    "tick {}: oracle {end:?}\nrust:   {}",
+                    game.tick,
+                    game.failure
+                        .map_or("no exception".to_string(), |failure| failure.to_string())
+                ),
+            ));
+        };
+        let line: Value = serde_json::from_str(&text)
+            .map_err(|e| error(format!("the oracle's tick line is not JSON ({e}): {text:.300}")))?;
         beat();
 
         let rng_log = line["rng_log"].as_str().unwrap_or("");
@@ -597,6 +799,15 @@ fn lockstep(
             game.tick()
         };
         let tick = game.tick as i64;
+        if let Some(failure) = game.failure {
+            let _ = recorder.finish();
+            return Err(simple_mismatch(
+                job,
+                outcome,
+                "engine exception",
+                &format!("tick {tick}: the Rust engine threw {failure}; the oracle completed the tick"),
+            ));
+        }
         for (bit, counter) in outcome.event_ticks.iter_mut().enumerate() {
             *counter += (game.events >> bit) & 1;
         }
@@ -684,7 +895,7 @@ fn lockstep(
             outcome.never_commanded =
                 game.animals.iter().filter(|a| a.first_cmd_seq.is_none()).count();
             recorder.finish()?;
-            return Ok(());
+            return Ok(Finish::Running);
         }
         previous_state = line["state"].clone();
     }

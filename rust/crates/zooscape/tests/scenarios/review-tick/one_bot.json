@@ -1,0 +1,85 @@
+{
+ "note": "NumberOfBots 1: one animal (gets the first cage), zookeeper picks the single viable animal without a distance comparison; captures; game to MaxTicks; ranking/winners of one animal.",
+ "settings": {
+  "MaxTicks": 30,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  },
+  "NumberOfBots": 1
+ },
+ "map": "string:111111111\n142222241\n122222221\n122222221\n122232221\n122222221\n122222221\n142222241\n111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [],
+  [
+   [
+    0,
+    2
+   ]
+  ],
+  [],
+  [],
+  [
+   [
+    0,
+    5
+   ],
+   [
+    0,
+    3
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}
