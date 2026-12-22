@@ -1,0 +1,50 @@
+{
+ "note": "MaxTicks 0: the end check (TickCounter >= MaxTicks) ends the game after tick 1.",
+ "settings": {
+  "MaxTicks": 0,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:111111111\n140000041\n111111111\n111111111\n111131111\n111111111\n111111111\n140000041\n111121111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    3,
+    3
+   ],
+   [
+    1,
+    5
+   ]
+  ],
+  []
+ ]
+}

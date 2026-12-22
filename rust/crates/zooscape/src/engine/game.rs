@@ -25,6 +25,7 @@ use super::astar::{AStarSearcher, FirstStep};
 use super::csharp::{double_to_int, math_max, math_min, math_round};
 use super::dotnet_random::DotNetRandom;
 use super::mapgen::try_generate_map;
+use super::dotnet_config::read_all_text;
 use super::settings::{PowerUpParameters, PowerUpType, Settings, SpawnIntervals};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -238,6 +239,72 @@ impl fmt::Display for GameError {
 }
 
 impl std::error::Error for GameError {}
+
+/// An exception the engine throws inside its game loop: the C# `WorkerService` logs it and
+/// stops, without a final ranking. Only settings or maps that no competition uses get here
+/// (they are accepted at start-up like the engine accepts them). [`Game::failure`] holds it;
+/// the game is then over, in the middle of the tick that threw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EngineFailure {
+    /// `KeyNotFoundException`: `PowerUps.Types` (or `PowerUpService._powerUpValues`) has no
+    /// entry for this type. Thrown when an animal eats a pellet (`BigMooseJuice` is looked up),
+    /// eats a power pellet (`PowerPellet`), or scavenges either.
+    MissingPowerUpType(PowerUpType),
+    /// `ArgumentException` from `PowerUpService.GetActivePowerUp`: an animal uses a power-up
+    /// (picked up from the initial map) whose type is not in `PowerUps.Types`.
+    UnknownActivePowerUp,
+    /// `ArgumentException` from `GlobalSeededRandomizer.NextWeightedValue`: a power-up is about
+    /// to be placed but no type has a positive `RarityWeight`.
+    NoPositiveWeights,
+    /// `OverflowException` from the checked `Sum()` in `NextWeightedValue`: the positive
+    /// weights add up to more than `int.MaxValue`.
+    WeightSumOverflow,
+    /// `ArgumentOutOfRangeException` from `GetRandomElement`: the first spawn-cell search on a
+    /// map without `Empty`/`Pellet` cells (`list[Next(0, 0)]`, after one draw).
+    NoSpawnCells,
+}
+
+impl EngineFailure {
+    /// The full name of the .NET exception type.
+    pub fn exception_type(self) -> &'static str {
+        match self {
+            EngineFailure::MissingPowerUpType(_) => {
+                "System.Collections.Generic.KeyNotFoundException"
+            }
+            EngineFailure::UnknownActivePowerUp | EngineFailure::NoPositiveWeights => {
+                "System.ArgumentException"
+            }
+            EngineFailure::WeightSumOverflow => "System.OverflowException",
+            EngineFailure::NoSpawnCells => "System.ArgumentOutOfRangeException",
+        }
+    }
+
+    /// The exception's `Message`.
+    pub fn message(self) -> String {
+        match self {
+            EngineFailure::MissingPowerUpType(kind) => format!(
+                "The given key '{}' was not present in the dictionary.",
+                kind.name()
+            ),
+            // $"Unknown power up type: {nameof(type)}"
+            EngineFailure::UnknownActivePowerUp => "Unknown power up type: type".to_string(),
+            EngineFailure::NoPositiveWeights => {
+                "No options with weights > 0 have been provided".to_string()
+            }
+            EngineFailure::WeightSumOverflow => {
+                "Arithmetic operation resulted in an overflow.".to_string()
+            }
+            EngineFailure::NoSpawnCells => "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')".to_string(),
+        }
+    }
+}
+
+impl fmt::Display for EngineFailure {
+    /// The first line of the exception's `ToString()`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.exception_type(), self.message())
+    }
+}
 
 /// `AnimalCommand`: an action plus its arrival stamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -460,12 +527,18 @@ pub struct Shared {
     pub zookeeper_spawn: (i32, i32),
     /// See `Settings::animal_order`.
     pub animal_order: Vec<usize>,
-    /// `PowerUpService._powerUpValues`, indexed by `PowerUpType`.
+    /// `PowerUpService._powerUpValues`, indexed by `PowerUpType` (all zero for a type that is
+    /// not in [`power_up_known`](Self::power_up_known)).
     pub power_up_params: [PowerUpParameters; 4],
+    /// Which types `PowerUps.Types` has; using a missing one fails the game
+    /// ([`EngineFailure`]).
+    pub power_up_known: [bool; 4],
     /// What `NextWeightedValue` iterates over: the types with a positive weight, stably sorted
     /// by weight (ties keep the dictionary order).
     pub weighted_types: Vec<(PowerUpType, i32)>,
     pub weight_total: i32,
+    /// What `NextWeightedValue` throws instead of drawing, if the weights do not allow a draw.
+    pub weights_failure: Option<EngineFailure>,
     first_steps: FirstStepCache,
 }
 
@@ -769,6 +842,11 @@ pub struct Game {
     pub search_cap: u32,
     /// [`events`] flags of the last tick.
     pub events: u64,
+    /// The exception that ended the game, if the engine threw one ([`game_over`] is then set,
+    /// and the state is the one at the throw, part way through the tick).
+    ///
+    /// [`game_over`]: Self::game_over
+    pub failure: Option<EngineFailure>,
 }
 
 impl Clone for Game {
@@ -789,6 +867,7 @@ impl Clone for Game {
             game_over: self.game_over,
             search_cap: self.search_cap,
             events: self.events,
+            failure: self.failure,
         }
     }
 
@@ -809,6 +888,7 @@ impl Clone for Game {
             game_over,
             search_cap,
             events,
+            failure,
         } = self;
         if !Arc::ptr_eq(shared, &source.shared) {
             *shared = source.shared.clone();
@@ -827,6 +907,7 @@ impl Clone for Game {
         *game_over = source.game_over;
         *search_cap = source.search_cap;
         *events = source.events;
+        *failure = source.failure;
     }
 }
 
@@ -856,8 +937,10 @@ impl Game {
         let map_string = match kind {
             "file" => {
                 let path = argument.ok_or_else(missing)?;
-                std::fs::read_to_string(path)
-                    .map_err(|e| GameError::WorldMap(format!("cannot read {path}: {e}")))?
+                // File.ReadAllText: a byte order mark is dropped (the starter worlds have one).
+                let bytes = std::fs::read(path)
+                    .map_err(|e| GameError::WorldMap(format!("cannot read {path}: {e}")))?;
+                read_all_text(&bytes)
             }
             "string" => argument.ok_or_else(missing)?.to_string(),
             // "generate" => GenerateMap(mapConfig[1], _globalRandomizer.Next())
@@ -906,12 +989,7 @@ impl Game {
         let spawn_cells: Vec<u32> = (0..initial_cells.len() as u32)
             .filter(|&i| matches!(initial_cells[i as usize], cell::EMPTY | cell::PELLET))
             .collect();
-        if spawn_cells.is_empty() {
-            // The engine would start, and throw (list[Next(0, 0)]) at the first spawn search.
-            return Err(GameError::Map(
-                "no empty or pellet cell to spawn objects on".to_string(),
-            ));
-        }
+        // An empty list is accepted; the first spawn search throws (EngineFailure::NoSpawnCells).
 
         // --- PowerUpService constructor / what its methods need ---
         let mut power_up_params = [None; 4];
@@ -923,14 +1001,11 @@ impl Game {
                 )));
             }
         }
-        let mut params = [PowerUpParameters::default(); 4];
-        for kind in PowerUpType::ALL {
-            // The engine looks the types up by name while playing (BigMooseJuice whenever a
-            // pellet is eaten, the others when picked up or used) and throws if one is missing.
-            params[kind as usize] = power_up_params[kind as usize].ok_or_else(|| {
-                GameError::Settings(format!("PowerUps.Types has no {}", kind.name()))
-            })?;
-        }
+        // The engine looks the types up while playing (BigMooseJuice whenever a pellet is
+        // eaten, PowerPellet for a power pellet, a held type when it is used) and throws then
+        // if one is missing (EngineFailure::MissingPowerUpType / UnknownActivePowerUp).
+        let power_up_known = power_up_params.map(|p| p.is_some());
+        let params = power_up_params.map(|p| p.unwrap_or_default());
         // NextWeightedValue: .Where(kv => kv.Value > 0).OrderBy(v => v.Value) (a stable sort)
         let mut weighted_types: Vec<(PowerUpType, i32)> = settings
             .power_ups
@@ -940,16 +1015,15 @@ impl Game {
             .map(|(kind, p)| (*kind, p.rarity_weight))
             .collect();
         weighted_types.sort_by_key(|&(_, weight)| weight);
-        if weighted_types.is_empty() {
-            // Thrown by NextWeightedValue when the first power-up is about to be placed.
-            return Err(GameError::Settings(
-                "No options with weights > 0 have been provided".to_string(),
-            ));
-        }
-        let weight_total = weighted_types
+        // Thrown by NextWeightedValue when a power-up is about to be placed.
+        let total = weighted_types
             .iter()
-            .try_fold(0i32, |sum, &(_, weight)| sum.checked_add(weight))
-            .ok_or_else(|| GameError::Settings("sum of RarityWeights overflows".to_string()))?;
+            .try_fold(0i32, |sum, &(_, weight)| sum.checked_add(weight));
+        let (weight_total, weights_failure) = match total {
+            _ if weighted_types.is_empty() => (0, Some(EngineFailure::NoPositiveWeights)),
+            None => (0, Some(EngineFailure::WeightSumOverflow)),
+            Some(total) => (total, None),
+        };
 
         // --- animals ---
         if !(0..=MAX_ANIMALS as i32).contains(&settings.number_of_bots) {
@@ -1015,8 +1089,10 @@ impl Game {
             zookeeper_spawn,
             animal_order,
             power_up_params: params,
+            power_up_known,
             weighted_types,
             weight_total,
+            weights_failure,
             initial_cells: initial_cells.clone(),
         };
         Ok(Game {
@@ -1035,6 +1111,7 @@ impl Game {
             game_over: false,
             search_cap: DEFAULT_SEARCH_CAP,
             events: 0,
+            failure: None,
         })
     }
 
@@ -1116,6 +1193,9 @@ impl Game {
     /// [`tick`](Self::tick) with a draw limit per spawn-cell search of this tick, in the order
     /// the searches happen (power-up first, then obstacle), as read from the real engine's RNG
     /// log. Searches beyond the list fall back to [`search_cap`](Self::search_cap).
+    ///
+    /// If the engine throws in this tick ([`EngineFailure`]), the tick stops there,
+    /// [`failure`](Self::failure) is set and the game is over.
     pub fn tick_replay(&mut self, search_caps: &[u32]) -> bool {
         if self.game_over {
             return true;
@@ -1126,6 +1206,15 @@ impl Game {
             next: 0,
             default: self.search_cap,
         };
+        if let Err(failure) = self.tick_body(&mut caps) {
+            self.failure = Some(failure);
+            self.game_over = true;
+        }
+        self.game_over
+    }
+
+    /// `WorkerService.GameLoop`, one iteration.
+    fn tick_body(&mut self, caps: &mut Caps) -> Result<(), EngineFailure> {
 
         self.tick = self.tick.wrapping_add(1);
 
@@ -1164,7 +1253,7 @@ impl Game {
             if command.action == action::USE_ITEM {
                 // Step 4a: Use active power up. The animal still moves below, in the
                 // direction it already had.
-                self.activate_power_up(i);
+                self.activate_power_up(i)?;
             } else {
                 // Step 4b: Set direction
                 self.animals[i].dir = command.action;
@@ -1174,19 +1263,19 @@ impl Game {
             self.move_animal(i);
             let moved = before != (self.animals[i].x, self.animals[i].y);
             // Step 6: Apply consequences of movement
-            self.apply_animal_consequences(i, moved);
+            self.apply_animal_consequences(i, moved)?;
             // Step 7: Update viability
             self.animals[i].viable = !self.animals[i].on_spawn();
             // Step 8: Process power ups
-            self.process_power_ups(i);
+            self.process_power_ups(i)?;
         }
 
         // Step 3b: Iterate over animals for which no command was received
         for &i in &without_commands[..without_count] {
             self.events |= events::NO_COMMAND;
-            self.apply_animal_consequences(i, false);
+            self.apply_animal_consequences(i, false)?;
             self.animals[i].viable = !self.animals[i].on_spawn();
-            self.process_power_ups(i);
+            self.process_power_ups(i)?;
         }
 
         // Step 9: Iterate over zookeepers
@@ -1201,7 +1290,7 @@ impl Game {
         }
 
         // Step 13: Process spawning
-        self.process_spawning(&mut caps);
+        self.process_spawning(caps)?;
 
         // Step 14: Check end conditions
         if self.pellet_count == 0 {
@@ -1212,18 +1301,32 @@ impl Game {
             self.events |= events::ENDED_MAX_TICKS;
             self.game_over = true;
         }
-        self.game_over
+        Ok(())
+    }
+
+    /// `PowerUps.Types[kind]` / `_powerUpValues[kind]`.
+    #[inline]
+    fn power_up_param(&self, kind: PowerUpType) -> Result<PowerUpParameters, EngineFailure> {
+        if self.shared.power_up_known[kind as usize] {
+            Ok(self.shared.power_up_params[kind as usize])
+        } else {
+            Err(EngineFailure::MissingPowerUpType(kind))
+        }
     }
 
     // ---- animals ------------------------------------------------------------------------------
 
     /// `GameStateService.ActivatePowerUp`.
-    fn activate_power_up(&mut self, i: usize) {
-        let animal = &mut self.animals[i];
-        let Some(kind) = animal.held else {
+    fn activate_power_up(&mut self, i: usize) -> Result<(), EngineFailure> {
+        let Some(kind) = self.animals[i].held else {
             self.events |= events::USE_NOTHING;
-            return;
+            return Ok(());
         };
+        // PowerUpService.GetActivePowerUp: TryGetValue, else ArgumentException.
+        if !self.shared.power_up_known[kind as usize] {
+            return Err(EngineFailure::UnknownActivePowerUp);
+        }
+        let animal = &mut self.animals[i];
         if animal.active.is_some() {
             self.events |= events::USE_REPLACED_ACTIVE;
         }
@@ -1242,6 +1345,7 @@ impl Game {
         });
         animal.held = None;
         animal.power_ups_used = animal.power_ups_used.wrapping_add(1);
+        Ok(())
     }
 
     /// `GameStateService.MoveAnimal` + `Animal.SetLocation`.
@@ -1296,11 +1400,13 @@ impl Game {
     }
 
     /// `GameStateService.GetPowerPelletScore`.
-    fn power_pellet_score(&self) -> i32 {
-        self.shared
+    fn power_pellet_score(&self) -> Result<i32, EngineFailure> {
+        let power_pellet = self.power_up_param(PowerUpType::PowerPellet)?;
+        Ok(self
+            .shared
             .settings
             .points_per_pellet
-            .wrapping_mul(self.shared.power_up_params[PowerUpType::PowerPellet as usize].value)
+            .wrapping_mul(power_pellet.value))
     }
 
     /// The score after a capture: `(int)(Score * (100 - ScoreLossPercentage) / 100.0)`
@@ -1311,20 +1417,21 @@ impl Game {
     }
 
     /// `WorkerService.ApplyAnimalConsequences`. `moved` only feeds [`events`].
-    fn apply_animal_consequences(&mut self, i: usize, moved: bool) {
+    fn apply_animal_consequences(&mut self, i: usize, moved: bool) -> Result<(), EngineFailure> {
         // Is the animal on its spawn point?
         if self.animals[i].on_spawn() {
             self.animals[i].ticks_on_spawn = self.animals[i].ticks_on_spawn.wrapping_add(1);
-            return;
+            return Ok(());
         }
 
         let (x, y) = (self.animals[i].x, self.animals[i].y);
         let index = self.shared.index(x, y);
         let contents = self.cells[index];
-        let big_moose_juice = self.shared.power_up_params[PowerUpType::BigMooseJuice as usize];
 
         // Did the animal collect a pellet?
         if contents == cell::PELLET {
+            // _gameSettings.PowerUps.Types["BigMooseJuice"].Value
+            let big_moose_juice = self.power_up_param(PowerUpType::BigMooseJuice)?;
             self.events |= events::PELLET_EATEN;
             let points = self.shared.settings.points_per_pellet;
             self.add_to_score(i, points, big_moose_juice.value as f64);
@@ -1360,9 +1467,10 @@ impl Game {
 
         // Did the animal collect a power pellet?
         if contents == cell::POWER_PELLET {
+            // GetPowerPelletScore() is evaluated first and throws for a missing PowerPellet.
+            let points = self.power_pellet_score()?;
+            let power_pellet = self.power_up_param(PowerUpType::PowerPellet)?;
             self.events |= events::POWER_PELLET_EATEN;
-            let points = self.power_pellet_score();
-            let power_pellet = self.shared.power_up_params[PowerUpType::PowerPellet as usize];
             self.add_to_score(i, points, power_pellet.value as f64);
             self.set_cell(index, cell::EMPTY);
         }
@@ -1396,15 +1504,16 @@ impl Game {
             self.animals[i].score = self.score_after_capture(self.animals[i].score);
             self.animals[i].capture();
         }
+        Ok(())
     }
 
     /// `GameStateService.ProcessPowerUps`.
-    fn process_power_ups(&mut self, i: usize) {
+    fn process_power_ups(&mut self, i: usize) -> Result<(), EngineFailure> {
         let Some(active) = self.animals[i].active else {
-            return;
+            return Ok(());
         };
         match active.kind {
-            PowerUpType::Scavenger => self.process_scavenger(i, active),
+            PowerUpType::Scavenger => self.process_scavenger(i, active)?,
             // ProcessChameleonCloak
             PowerUpType::ChameleonCloak => self.animals[i].viable = false,
             PowerUpType::BigMooseJuice => {}
@@ -1412,7 +1521,7 @@ impl Game {
                 // The C# deactivates and throws ("not processable"). Unreachable through the
                 // game rules: a power pellet is never held, so it is never activated.
                 self.animals[i].active = None;
-                return;
+                return Ok(());
             }
         }
 
@@ -1428,12 +1537,13 @@ impl Game {
                 animal.active = None;
             }
         }
+        Ok(())
     }
 
     /// `GameStateService.ProcessScavenger`: every pellet and power pellet in the box around
     /// the animal is *scored*, each as its own `AddToScore` (so the streak grows per pellet),
     /// and all of them stay on the map.
-    fn process_scavenger(&mut self, i: usize, active: ActivePowerUp) {
+    fn process_scavenger(&mut self, i: usize, active: ActivePowerUp) -> Result<(), EngineFailure> {
         let value = double_to_int(active.value);
         let (width, height) = (self.shared.width, self.shared.height);
         let (x, y) = (self.animals[i].x, self.animals[i].y);
@@ -1446,28 +1556,29 @@ impl Game {
         let end_y = (height - 1).min(y.wrapping_add(value));
 
         let points_per_pellet = self.shared.settings.points_per_pellet;
-        let power_pellet_score = self.power_pellet_score();
-        // Both kinds use the Big Moose Juice value as multiplier here; it has no effect, since
-        // the active power-up is the scavenger.
-        let multiplier =
-            self.shared.power_up_params[PowerUpType::BigMooseJuice as usize].value as f64;
         // x outer, y inner: the order matters because each pellet is truncated separately at
-        // a growing multiplier.
+        // a growing multiplier. Both kinds use the Big Moose Juice value as multiplier (no
+        // effect, since the active power-up is the scavenger); the lookups happen per cell,
+        // GetPowerPelletScore() before Types["BigMooseJuice"].
         for cx in start_x..=end_x {
             for cy in start_y..=end_y {
                 match self.cells[(cy * width + cx) as usize] {
                     cell::PELLET => {
-                        self.add_to_score(i, points_per_pellet, multiplier);
+                        let multiplier = self.power_up_param(PowerUpType::BigMooseJuice)?.value;
+                        self.add_to_score(i, points_per_pellet, multiplier as f64);
                         self.events |= events::SCAVENGER_SCORED;
                     }
                     cell::POWER_PELLET => {
-                        self.add_to_score(i, power_pellet_score, multiplier);
+                        let points = self.power_pellet_score()?;
+                        let multiplier = self.power_up_param(PowerUpType::BigMooseJuice)?.value;
+                        self.add_to_score(i, points, multiplier as f64);
                         self.events |= events::SCAVENGER_SCORED;
                     }
                     _ => {}
                 }
             }
         }
+        Ok(())
     }
 
     // ---- zookeepers ---------------------------------------------------------------------------
@@ -1600,55 +1711,58 @@ impl Game {
     // ---- spawning -----------------------------------------------------------------------------
 
     /// `GameStateService.ProcessSpawning`.
-    fn process_spawning(&mut self, caps: &mut Caps) {
-        self.process_power_up_spawning(caps);
-        self.process_obstacle_spawning(caps);
+    fn process_spawning(&mut self, caps: &mut Caps) -> Result<(), EngineFailure> {
+        self.process_power_up_spawning(caps)?;
+        self.process_obstacle_spawning(caps)?;
         if !self.respawn.is_empty() {
             self.process_pellet_spawning();
         }
         if self.zookeepers.len() as i64 >= self.shared.settings.zookeepers.max as i64 {
-            return;
+            return Ok(());
         }
         self.process_zookeeper_spawning();
+        Ok(())
     }
 
-    fn process_power_up_spawning(&mut self, caps: &mut Caps) {
+    fn process_power_up_spawning(&mut self, caps: &mut Caps) -> Result<(), EngineFailure> {
         self.ticks_until_powerup = self.ticks_until_powerup.wrapping_sub(1);
         if self.ticks_until_powerup > 0 {
-            return;
+            return Ok(());
         }
         let interval = self.shared.settings.power_ups.spawn_interval;
-        let Some(spawn_point) = self.pick_spawn_cell(SearchKind::PowerUp, caps.take()) else {
+        let Some(spawn_point) = self.pick_spawn_cell(SearchKind::PowerUp, caps.take())? else {
             // "Spawning power up failed."
             self.events |= events::POWER_UP_SEARCH_FAILED;
             self.ticks_until_powerup = rounded_interval(&mut self.rng, &interval);
-            return;
+            return Ok(());
         };
-        let power_up = self.spawn_power_up();
+        let power_up = self.spawn_power_up()?;
         if self.cells[spawn_point] == cell::PELLET {
             self.events |= events::POWER_UP_ON_PELLET;
         }
         self.set_cell(spawn_point, power_up.cell());
         self.events |= events::POWER_UP_SPAWNED;
         self.ticks_until_powerup = rounded_interval(&mut self.rng, &interval);
+        Ok(())
     }
 
     /// Obstacles are not implemented in the engine ("TODO: Spawn obstacle."), but the timer
     /// and the cell search run and draw random numbers.
-    fn process_obstacle_spawning(&mut self, caps: &mut Caps) {
+    fn process_obstacle_spawning(&mut self, caps: &mut Caps) -> Result<(), EngineFailure> {
         self.ticks_until_obstacle = self.ticks_until_obstacle.wrapping_sub(1);
         if self.ticks_until_obstacle > 0 {
-            return;
+            return Ok(());
         }
         self.events |= events::OBSTACLE_SEARCH;
         if self
-            .pick_spawn_cell(SearchKind::Obstacle, caps.take())
+            .pick_spawn_cell(SearchKind::Obstacle, caps.take())?
             .is_none()
         {
             self.events |= events::OBSTACLE_SEARCH_FAILED;
         }
         let interval = self.shared.settings.obstacles.spawn_interval;
         self.ticks_until_obstacle = rounded_interval(&mut self.rng, &interval);
+        Ok(())
     }
 
     /// `GameStateService.ProcessPelletSpawning`: only the entry of exactly this tick.
@@ -1692,8 +1806,11 @@ impl Game {
     }
 
     /// `PowerUpService.SpawnPowerUp` / `GlobalSeededRandomizer.NextWeightedValue`.
-    fn spawn_power_up(&mut self) -> PowerUpType {
+    fn spawn_power_up(&mut self) -> Result<PowerUpType, EngineFailure> {
         let shared = &*self.shared;
+        if let Some(failure) = shared.weights_failure {
+            return Err(failure);
+        }
         let choice = self.rng.next_range(0, shared.weight_total);
         let mut cursor = 0i32;
         for &(kind, weight) in &shared.weighted_types {
@@ -1701,10 +1818,10 @@ impl Game {
             // ">=", not ">": the first (rarest) type gets one extra value of `choice`, the
             // last one loses one.
             if cursor >= choice {
-                return kind;
+                return Ok(kind);
             }
         }
-        shared.weighted_types[0].0
+        Ok(shared.weighted_types[0].0)
     }
 
     /// `PickPowerUpCoords` / `PickObstacleCoords`:
@@ -1716,8 +1833,17 @@ impl Game {
     /// once instead of scanning the box for every draw, and a search that keeps failing switches
     /// to 2-D prefix sums for that check. The answers are those of the literal predicates below
     /// (`tests/engine_game.rs` compares them on many states).
-    fn pick_spawn_cell(&mut self, kind: SearchKind, cap: u32) -> Option<usize> {
-        SEARCH_SCRATCH.with(|scratch| {
+    fn pick_spawn_cell(
+        &mut self,
+        kind: SearchKind,
+        cap: u32,
+    ) -> Result<Option<usize>, EngineFailure> {
+        if self.shared.spawn_cells.is_empty() {
+            // list[Next(0, 0)]: the draw happens, the indexer throws.
+            self.rng.next_range(0, 0);
+            return Err(EngineFailure::NoSpawnCells);
+        }
+        Ok(SEARCH_SCRATCH.with(|scratch| {
             let mut scratch = scratch.borrow_mut();
             let filter = self.spawn_filter(kind, &mut scratch);
             let count = self.shared.spawn_cells.len() as i32;
@@ -1738,7 +1864,7 @@ impl Game {
                     build_prefix(&filter, &mut scratch);
                 }
             }
-        })
+        }))
     }
 
     /// Sets up one spawn-cell search: the distances, and the cells the box check looks for

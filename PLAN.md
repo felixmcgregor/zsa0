@@ -148,18 +148,38 @@ Exit criterion: the best search bot is ahead of sisterbottina on mean placement 
 games at a per-move budget that fits the 200 ms tick, with a confidence interval that excludes
 "no difference" — or a clear, measured statement that it is not.
 
-## Phase 3 — training and inference pipelines
+## Phase 3 — AlphaZero: training and inference pipelines
 
-1. **Self-play data**: `zs-arena` in self-play mode writes (features, search policy, outcome)
-   samples; features are stacked 51×51 planes (walls, pellets, each power-up, own/other animals,
-   zookeepers and their targets) plus scalars (streak, held/active power-up, tick).
-2. **Network + training** (`src/zsa0`): policy + value net trained on those samples, generation
-   loop (self-play → train → gate against the previous generation in the arena). No GPU on this
-   machine, so the net is small and exported for Rust-side inference.
-3. **Network-guided search**: priors and leaf values from the net replace/augment rollouts;
-   compared against the phase-2 bot at equal time budget.
-4. **Watching games**: a self-contained HTML replay viewer fed by arena replay files, plus the
-   official visualiser when playing on the real engine.
+Goal: an AlphaZero-style bot. It runs PUCT search on the exact simulator, with priors and leaf
+values from a policy/value network trained by self-play. It is compared with the best phase-2
+bot at equal time budget, and with sisterbottina. Code: `rust/crates/zsbot_az` (features,
+search, self-play, inference, bot) and `src/zsa0/az` (training, generation loop).
+
+1. **Features** are computed the same way in self-play and at play time, from the observation
+   stream plus the tracker. They never use the true hidden state or the engine RNG.
+   - Map planes: animals, zookeepers and their tracked targets, power-ups, respawn estimates.
+   - Scalars: streak, held/active power-up, scores, tick, spawn-timer estimates.
+   - CPU cost decides the representation: egocentric crops with wrap, coarse global planes, and
+     engineered distance and danger maps.
+2. **Search**: open-loop PUCT over the animal's own actions, from tracker roots.
+   - In self-play, one decoupled multi-agent search per tick gives policy targets for all four
+     animals.
+   - "Continue straight" is sent as nothing (it keeps timestamp priority), except after UseItem.
+3. **Targets and training** (PyTorch, CPU or CUDA):
+   - targets: the visit distribution for the policy, final placement utility for the value, and
+     short-horizon auxiliary targets;
+   - a replay window over recent data;
+   - a resumable one-command generation loop: data → train → export → gate in the arena →
+     promote.
+4. **Bootstrap**: behaviour cloning from the best phase-2 bot and the Rust sisterbottina port,
+   before self-play, because there is no GPU here.
+5. **Inference in Rust** for both self-play and play, parity-tested against PyTorch. The
+   competition bot is one binary that answers within the 150 ms budget.
+6. **Compute** (measured 2026-12-21): a small full-board CNN (51×51 input, stride 2, 10 convs ×
+   32 channels) evaluates ~180 positions/s at batch 256 on 12 threads, on a loaded machine.
+   Networks must be small, and the pipeline is device-agnostic so the campaign can move to a GPU.
+7. **Watching games**: the replay viewer, with the bot's per-tick notes (top moves, visits,
+   value).
 
 ## Phase 4 — the real engine
 
@@ -180,11 +200,21 @@ games at a per-move budget that fits the 200 ms tick, with a confidence interval
 
 ## Findings so far (2026-12-21)
 
+The short version is below. Every result, with its numbers, CIs, caveats and data paths, goes into
+`RESULTS.md` as it comes in. The README keeps a high-level summary, and `REPORT.md` will be the final
+write-up.
+
 * **The real engine is not fully deterministic.** Picking a spawn cell stops after 10 ms of
   wall-clock time; with competition settings about 1.2 % of ticks hit that timeout (20-34 per
   game, 40-1100 draws each), and a process's very first search can time out after a single draw
   while the JIT compiles it. The oracle logs every random draw (`rng_log`) so the Rust port can
   replay those ticks exactly; `--search-cap N` makes oracle games fully reproducible.
+  Stand-alone simulation (`Game::tick`, used by the arena and by search) caps a search at
+  `DEFAULT_SEARCH_CAP` = 240 draws instead. A reviewer measured the effect: up to ~7-10 % fewer
+  power-ups per game than a host that fits 500+ draws into 10 ms, when power-ups are left lying
+  around; none for other play. sisterbottina's power-up counts in the arena match the real
+  engine on this machine. Open item: calibrate the cap against the power-up counts in the
+  June-6 competition logs.
 * **Animal processing order depends on the machine**: it is the enumeration order of a
   `ConcurrentDictionary<Guid, …>` (GUIDs and logical CPU count). The port takes it as an input.
 * **Commands can lag a tick on the real engine.** The engine pops one command per animal per
@@ -197,25 +227,141 @@ games at a per-move budget that fits the 200 ms tick, with a confidence interval
 * **Scores**: on the real engine at competition settings one sisterbottina scored 678,764 against
   three ReferenceBots (67k / 49k / 17k, each captured 33-67 times). Power-ups dominate: in a
   200-tick test the one bot that used a Scavenger scored 131,730, the other three ~45k.
+* **First search-bot result (simulator, preliminary, 2026-12-21).** `zsbot_beam` is the non-UCT
+  control: beam search over its own move sequences from tracker roots, with a sister-like
+  opponent model. Lineup: 24 full games against three real sisterbottinas (BotBridge), timing
+  model, 150 ms budget, seeds 7000-7023.
+  - Placement: beam won 21/24, mean placement 1.21 against 2.93 for the sisterbottinas.
+  - Score: 701k vs 511k, paired +190k [+134k, +247k].
+  - The sisterbottinas played normally: 0.82 % of their commands were late, in the real-engine
+    range.
+  - Where the margin comes from: Scavengers, 2.88 per game for beam vs 0.96 per sisterbottina,
+    ~62k each. A "territory" term models the engine's power-up spawn rule so beam is the closest
+    animal when one appears. Beam was also captured 0.12 times per game vs 0.43, and scored ~12 %
+    more outside Scavengers.
+  - Tracker vs true state: no measurable difference.
+  - Caveats: the machine was loaded (load 14-26), and there are no real-engine games yet.
+  - Two later runs at load up to 71 handicapped the sisterbottinas (4.5 % and 1.9 % late, more
+    captures). Do not use them for claims.
+* **UCT result (simulator, 2026-12-21).** `zsbot_uct` is open-loop UCT over its own moves from 8
+  tracker roots, with greedy rollouts and a generic opponent model. Lineup: 24 games against three
+  real sisterbottinas, 150 ms, sisterbottinas 0.36 % late.
+  - Ahead on every point estimate, but not significant: placement 2.12 vs 2.62, paired -0.50
+    [-1.15, +0.15]; score +32k [-9k, +72k].
+  - It is captured less (0.08 vs 0.39 per game) and breaks its streak less often.
+  - It wins only its 25 % share of Scavengers, because it has no model of where power-ups spawn.
+* **Macro-action MCTS result (simulator, 2026-12-21).** `zsbot_macro` is a tree over up to 3
+  macros (trail 10 ticks, fetch a power-up, go to a dense region, use an item now or at a chosen
+  cell, flee). Each node gets a rollout to 80 ticks ahead, values are backed up as maxima, and the
+  first step passes a 6-tick exact escape check.
+  - Clean run (final-l1-24: 24 games, median load 10, sisterbottinas 0.40 % late): it beats
+    sisterbottina. Paired placement -0.94 [-1.49, -0.39], score +103k [+39k, +168k], 12 wins.
+    One game was lost to a command-backlog bug, fixed afterwards.
+  - The final run after the fix (median load 59) is biased: the sisterbottinas were 4.33 % late
+    and captured 1.04 times per game.
+  - Where the edge comes from: the 7-step trail lookahead (the biggest single gain), 0.12-0.17
+    captures per game, and Scavengers used in denser boxes (83k per use vs 61k).
+  - Unlike for beam, a spawn-coverage term cost too many pellets and is off.
+* **Game knowledge matters more than the search algorithm.** Beam's lead is mostly the spawn-rule
+  territory term. Macro MCTS's lead comes from its macro-actions and escape check. UCT over
+  single moves, with neither, only matches sisterbottina.
+* **Load handicaps the real sisterbottina.** In the macro bot's final run (median load 59) the
+  BotBridge sisterbottinas were late on 4.33 % of commands, which inflates any search bot's margin.
+  The tournament therefore uses the verified Rust port (`builtin:sister-rs`, ~0.5 ms per
+  decision, cannot be late) as the main opponent. It cross-checks against the real bot only at
+  low load, and reports the real bot's late rate.
+* **First real-engine result (2026-12-21).** Beam (v7, stdio through SignalRShim) against three
+  native sisterbottinas: 16 games, 200 ms ticks, seats rotated, seeds 9100-9115, load median 19.
+  - Beam won 14/16, mean placement 1.19 vs 2.94, score 686k vs 498k.
+  - Paired: +188k [+108k, +268k] points, placement -1.75 [-2.14, -1.36].
+  - sisterbottina had 1.12 % of commands queued (a tick late). In the 11 games under 1 %: 10 wins,
+    +179k [+106k, +252k].
+  - The arena had predicted +190k for the same bot.
+  - Each native sisterbottina keeps a core busy, so run at most 2 real games at a time.
+* **MCTS on the real engine (2026-12-21).** Macro MCTS (final binary, with the backlog fix) against
+  three native sisterbottinas, on the same 16 seeds, load median 27.
+  - 13/16 wins, ahead of the sisterbottina mean in 16/16.
+  - Paired: +136k [+85k, +188k], placement -1.75 [-2.04, -1.46].
+  - sisterbottina 1.08 % queued. In the 12 games under 1 %: +146k.
+  - Against beam on the same seeds: +52k [-41k, +144k] for beam, placement equal, so the two are not
+    distinguishable on the real engine.
+* **Four-way league, real engine (2026-12-21).** Beam won 13/16; above macro 14/16 (+81k [+23k,
+  +139k]), above uct 15/16, above sisterbottina 14/16.
+  - Plackett-Luce order: beam > macro > uct > sisterbottina. Only beam's top spot is robust in
+    the bootstrap.
+  - Scavengers decide it. The nearest animal at spawn takes the Scavenger 61 times in 70. Beam was
+    the unique nearest 22 times and took all 22. Macro and uct held a cloak at 20 and 34 of 77
+    spawns. That costs uct pickups, but hardly macro, which uses the cloak on the step in.
+  - In this field macro's margin over sisterbottina falls to +42k [-4k, +87k], n.s.
+* **Graft (2026-12-22, simulator, 48 pairs each).** Beam's spawn model, a slot policy and a queue
+  drain improve uct: placement -0.52 [-0.93, -0.11], 15 -> 26 wins. Beam's spawn model does not
+  measurably help macro: -0.10 [-0.41, +0.20]. Details: `RESULTS.md#e-graft`.
+* **Simulator tournament (2026-12-22, 408 games).** Against 3 Rust sisterbottinas, 64 games per bot:
+  beam +171k, macro +84k, uct +43k, all significant. Four-way order: beam > macro > uct >
+  sisterbottina (macro against uct n.s.). The port and the C# bot give the same margins. Beam loses
+  nothing measurable at 75 ms. Details: `RESULTS.md#e-tournament`.
 * **Tournament logs** in `EC2025_submit`: 21 of 24 are from an early engine (49×49, one
   zookeeper, no power-ups); only the two June-6 logs use the final rules. Match-log tick T+1 holds
   the positions bots received as tick T.
 
 ## Status
 
-- [ ] Phase 1 — exact simulator: oracle ✔, RNG/map/A* ports ✔, engine tick port ✔ — lockstep
-      suite (`scripts/verify.sh`, ~40 min) 2026-12-21: 1560 games / 2,206,194 ticks compared with
-      the full internal state, 0 mismatches (300 competition games, 50 per driver, 100 per settings
-      overlay, random GUID orders, capped and timed-out spawn searches); `cargo test -p zooscape`
-      replays 8 golden traces without dotnet. Speed: ~1.3 µs per tick on a warm cache, 0.5 µs per
-      `Game::clone`, no heap allocation per tick. Independent adversarial review in progress.
+- [x] Phase 1 — exact simulator ✔ (2026-12-21). Oracle, RNG/map/A* ports and engine tick port.
+      - Independent adversarial review: three reviewers (tick/scoring, zookeepers,
+        spawning/power-ups) compared the C# and Rust line by line and turned every suspicion
+        into a lockstep scenario. They found no rule divergence.
+      - Fix pass: the confirmed tooling-level differences are fixed at the root, each with
+        permanent regressions in `tests/scenarios/`. The settings file is now bound exactly as
+        .NET binds it (BOM, System.Text.Json rules, case-insensitive keys, .NET string
+        conversion, .NET `List.Sort` order of `PowerUps.Types`). `file:` maps with a BOM are read
+        correctly. Engine exceptions during play are reproduced at the same tick
+        (`Game::failure`). Two oracle bugs are fixed: NaN/Infinity settings, and a `--search-cap`
+        warm-up leak.
+      - Final full suite (`scripts/verify.sh`, ~50 min at 8 jobs, now including every scenario
+        file and a 416-case settings-binding corpus): 2655 games, 2,698,276 ticks compared with
+        the full internal state, 0 mismatches.
+      - `cargo test -p zooscape` replays the 8 golden traces, the binding corpus and the exception
+        cases without dotnet.
+      - Speed: ~1.3 µs per tick on a warm cache, 0.5 µs per `Game::clone`, no heap allocation per
+        tick.
+      - Only known, unavoidable difference: the real engine's 10 ms spawn-search timeout (see
+        Findings). `zk_arrived` is unreachable: it fired 0 times in 2655 games and stays as a
+        tripwire.
 - [ ] Phase 2 — MCTS bot that works well: observation/Bot interface ✔, BotBridge ✔, replay
       viewer ✔, arena ✔ (sisterbottina's arena scores match the real engine within noise; the
       Rust ReferenceBot agrees with the real one on 63,968/63,968 decisions; in-process and
-      stdio bots score alike), tracker nearly done. Search bots in progress (2026-12-21): three
+      stdio bots score alike), tracker ✔ (200 games × 4 perspectives: every hidden field exact
+      — streaks, cage ticks, power-ups used, own queue, zookeeper direction/target/retarget
+      counter — except an opponent's direction after bumping a wall, 99.2 %; zookeeper positions
+      predicted 10 ticks ahead 99.99 %; ~0.25 ms per update). Search bots in progress (2026-12-21): three
       independent designs — open-loop UCT (`zsbot_uct`), MCTS over macro-actions (`zsbot_macro`),
-      beam/nested Monte Carlo search as a control (`zsbot_beam`) — plus a Rust port of
-      sisterbottina (`zsbot_sister`) as opponent model, then a tournament (`zsbot_tournament`).
-- [ ] Phase 3 — training + inference pipelines
+      beam/nested Monte Carlo search as a control (`zsbot_beam`) — then a tournament
+      (`zsbot_tournament`). Rust port of sisterbottina ✔ (`zsbot_sister`, `builtin:sister-rs`).
+      - Exact logic: with the C# tie-breaks made deterministic, it matches a patched C# copy
+        on 151,523/151,523 decisions and 16,600/16,600 fuzzed states.
+      - Normal play: it agrees with the real bot 93.4 % of the time, the same as the real bot
+        agrees with itself (93.3 %).
+      - Score, captures and power-ups used match within the confidence intervals.
+      - 0.44 ms per decision, against 13 ms for the real bot through BotBridge.
+      - It is the fast in-process opponent, opponent model and AlphaZero teacher.
+- [ ] Phase 3 — AlphaZero training + inference pipelines. Pipeline built (2026-12-21).
+      - Code: `zsbot_az` (features, AVX2 inference, Rust/PyTorch parity ≤3e-7, decoupled PUCT,
+        self-play shards, `builtin:az`, stdio bot) and `src/zsa0/az` (training, resumable gated
+        campaign).
+      - Smoke scale: behaviour cloning from greedy reaches 0.942 top-1; generation 1 beat
+        generation 0 in its gate (+0.42 [0.00, 0.83] utility); generation 2 was not promoted.
+        Against sisterbottina: 2nd in 4 of 4 games.
+      - In progress: two adversarial reviews (learning correctness; search/systems), then a fix
+        pass, and a GPU stage (cross-game batched PyTorch evaluation for self-play, CUDA
+        training, `scripts/gpu/setup.sh`, `docs/GPU.md`).
+      - Next: the real campaign on the user's GPU machine. Projected ~36 h for the default
+        20 generations on this laptop, ~9-10 h on an idle 8-core desktop before GPU batching.
 - [ ] Phase 4 — real engine: SignalR shim ✔ and `scripts/engine_match.py` ✔ (verified with
-      native, bridged and Python bots); final MCTS-vs-sisterbottina runs pending
+      native, bridged and Python bots). Beam vs 3 native sisterbottinas ✔ (2026-12-21): 14/16
+      wins, +188k [+108k, +268k]. Macro MCTS vs 3 native sisterbottinas ✔ (same seeds): 13/16
+      wins, ahead in 16/16, +136k [+85k, +188k]. Beam minus macro: +52k [-41k, +144k], n.s.
+      Four-way league on the real engine ✔ (native sisterbottina, beam, macro, uct in the same
+      16 games, rotated seats). Beam won 13 and finished above each of the others in 14-15 of 16
+      (+81k over macro). Macro, uct and sisterbottina are not separable at 16 games. The games are
+      viewable (`src/zsa0/viewer/record_engine.py`). The AlphaZero bot joins once trained. Pending: larger real-engine batches for the
+      tournament winner.

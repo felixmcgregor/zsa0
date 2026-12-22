@@ -1,0 +1,48 @@
+{
+ "settings": {
+  "WorldMap": "string:742111221\n522111222\n212141122\n111111111\n111131111\n111111111\n221141212\n222111522\n222111241",
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 1000,
+    "StdDev": 0,
+    "Min": 1000,
+    "Max": 1000
+   },
+   "Types": {
+    "BigMooseJuice": {
+     "Value": "not a number"
+    },
+    "Scavenger": {
+     "Value": 2,
+     "Duration": 3
+    }
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 1000,
+    "StdDev": 0,
+    "Min": 1000,
+    "Max": 1000
+   }
+  }
+ },
+ "map": null,
+ "seed": 22,
+ "ticks": [
+  [
+   [
+    0,
+    3
+   ]
+  ],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [],
+  []
+ ]
+}

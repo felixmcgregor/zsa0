@@ -1,0 +1,21 @@
+# The `zsaz` Python extension (batched network evaluation for self-play, docs/GPU.md).
+# Install into the project venv (uv venvs have no pip, hence --uv):
+#   maturin develop --uv --release -m rust/crates/zsbot_az_py/Cargo.toml
+# or build without installing (src/zsa0/az/gpu.py finds rust/target-gpu/release/libzsaz.so):
+#   cd rust && PYO3_PYTHON=$PWD/../.venv/bin/python CARGO_TARGET_DIR=target-gpu \
+#     cargo build --release -p zsbot_az_py --features extension-module
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "zsaz"
+version = "0.1.0"
+description = "Batched AlphaZero network evaluation for zsa0 self-play (Rust game threads, PyTorch batcher)"
+# PyO3 0.21 supports CPython up to 3.12.
+requires-python = ">=3.9,<3.13"
+dependencies = ["numpy>=1.21"]
+
+[tool.maturin]
+module-name = "zsaz"
+features = ["extension-module"]

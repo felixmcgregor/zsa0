@@ -153,7 +153,10 @@ oracle game --seed <int> [--map <WorldMap string>] [--max-ticks <int>]
   machine, 2 of 15 pairs of 2000-tick games contained such a search, among several thousand
   capped timeouts). In this mode the oracle first runs a few
   spawn searches on a throwaway engine instance, because JIT-compiling the search code alone can
-  exceed 10 ms and end a game's first search after a single draw.
+  exceed 10 ms and end a game's first search after a single draw. The warm-up then clears the
+  engine's static `Helpers._timespans`. Before this was done, a warm-up search that threw (a map
+  without spawn cells) left an empty entry there, and the real game threw "Sequence contains no
+  elements" at game over.
 * `--raw-rng` (diagnostic): the engine's own `Random` is left in place; `rng_calls` is `-1` and
   `rng_log` is `""`. Used to show that instrumenting the RNG does not change the game.
 * Construction mirrors `Program.cs` + `WorkerService.ExecuteAsync`:
@@ -195,6 +198,9 @@ oracle game --seed <int> [--map <WorldMap string>] [--max-ticks <int>]
      enumeration order of the `PowerUps.Types` dictionary (the `Types` object is written in that
      order too, but JSON readers need not preserve it). The same list is repeated as a top-level
      key of the init line.
+   * Non-finite doubles in `settings` (an overlay may set NaN or Infinity, and the engine accepts
+     them) are written as the strings `"NaN"`, `"Infinity"` and `"-Infinity"`. The same applies to
+     `streak_mult` in states.
    * `spawn_cells` = number of `Empty`/`Pellet` cells of the initial map (fixed for the game);
      `_objectSpawnCells[i]` is the i-th such cell in row-major order (`y` outer, `x` inner).
    * `engine_animal_order` is the order in which the tick iterates over the animals
@@ -243,6 +249,12 @@ oracle game --seed <int> [--map <WorldMap string>] [--max-ticks <int>]
      (the real hub drops undefined actions before they reach the game).
 
 3. EOF on stdin at any point: the oracle exits 0.
+4. The engine throws during a tick, for example a power-up type missing from the settings, no
+   positive rarity weight, or no spawn cell: the oracle prints no line for that tick. It writes
+   `oracle: unexpected failure: <ExceptionType>: <message>` to stderr and exits 1. The Rust engine
+   reproduces these as `Game::failure` at the same tick. zs-verify counts a game as agreeing only
+   if both sides fail in the same tick with the identical `Type: message`. When both sides refuse
+   to start, it compares the messages too.
 
 Timing: the game loop is paced by the engine's `PeriodicTimer`; with `--tick-ms 1` a tick takes
 about 2.1 ms on Linux (measured with a driver that answers immediately), so a 2000-tick game
@@ -279,7 +291,8 @@ process start.
   always holds the integer `PowerUpParameters.Value`; it is printed without a fractional part
   (`5`).
 * `streak_mult` is `ScoreStreak.Multiplier` (a double, emitted round-trippable). It always carries
-  a fractional part or exponent (`1.0`, `2.1`, `3.2`, `4.0`), shortest round-trip digits.
+  a fractional part or exponent (`1.0`, `2.1`, `3.2`, `4.0`), shortest round-trip digits. A
+  non-finite value is written as the string `"NaN"`, `"Infinity"` or `"-Infinity"`.
 * `queue` is the pending command actions (front first); `last_cmd` is the action of the queue's
   remembered `_lastCommand` (or `null`); `has_first_cmd` is `FirstCommandTimeStamp != null`.
 * zookeepers are in the engine's `Dictionary` enumeration order (= spawn order); `target` is the

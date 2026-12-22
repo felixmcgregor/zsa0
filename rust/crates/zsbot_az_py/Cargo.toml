@@ -1,0 +1,31 @@
+[package]
+name = "zsbot_az_py"
+version = "0.1.0"
+edition = "2021"
+description = "Batched (GPU) network evaluation for zsbot_az self-play: Rust game threads, Python/PyTorch batcher"
+build = "build.rs"
+
+# The Python module is `zsaz` (PyInit_zsaz), so the library is named after it: the cdylib is
+# `libzsaz.so`, which `src/zsa0/az/gpu.py` imports directly from the target directory or which
+# `maturin develop` installs into a virtualenv (see docs/GPU.md).
+[lib]
+name = "zsaz"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+zooscape = { path = "../zooscape" }
+zsbots = { path = "../zsbots" }
+zsbot_az = { path = "../zsbot_az" }
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+# Same versions as the workspace root crate (zsa0_rust). PyO3 0.21 supports Python <= 3.12.
+pyo3 = { version = "0.21.2", optional = true }
+numpy = { version = "0.21.0", optional = true }
+
+[features]
+default = []
+# The PyO3 module (`zsaz`). Without it the crate is plain Rust (queue, evaluator, drivers), so
+# `cargo test -p zsbot_az_py` needs no Python.
+python = ["dep:pyo3", "dep:numpy"]
+# What the Python extension is built with (maturin / `cargo build --features extension-module`):
+# do not link libpython.
+extension-module = ["python", "pyo3/extension-module"]

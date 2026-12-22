@@ -1,0 +1,21 @@
+{
+ "settings": {
+  "WorldMap": "string:11111\n14341\n11211\n14141\n11111",
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 1,
+    "StdDev": 0,
+    "Min": 1,
+    "Max": 1
+   },
+   "DistanceFromPlayers": 1
+  }
+ },
+ "map": null,
+ "seed": 7,
+ "ticks": [
+  [],
+  [],
+  []
+ ]
+}

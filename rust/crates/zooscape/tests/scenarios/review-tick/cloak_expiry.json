@@ -1,0 +1,67 @@
+{
+ "note": "Cloak expiring off-spawn: ProcessChameleonCloak sets IsViable=false before TicksRemaining runs out, so in the expiry tick zookeepers still cannot pick the animal; only in the next tick.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Types": {
+    "ChameleonCloak": {
+     "Duration": 2
+    }
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:111111111\n146022241\n122222221\n122222221\n122232221\n122222221\n122222221\n142222241\n111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

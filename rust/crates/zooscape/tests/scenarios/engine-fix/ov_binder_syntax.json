@@ -1,0 +1,12 @@
+// engine-fix: .NET configuration syntax in a real game
+{
+  "gamesettings": {
+    /* block comment */ "worldmap": "generate:21|2|0.5|0.5",
+    "MAXTICKS": "0x1F4", // 500
+    "powerUps:spawnInterval": {"mean": " 9 ", "stdDev": "2.5", "MIN": "#3", "max": "&h10"},
+    "PowerUps": {"DistanceFromPlayers": "+2", "distanceFromOtherPowerUps": "3\u0000"},
+    "scoreStreak": {"multiplierGrowthFactor": ".5", "Max": "3.", "resetGrace": "\u00a02\t"},
+    "Obstacles": {"SpawnInterval": {"Mean": 12, "StdDev": "1E+0", "Min": 4, "Max": 20},},
+  },
+  "MaxTicks": 9999,
+}

@@ -1,0 +1,9 @@
+{
+ "WorldMap": "generate:21|2|0.5|0.5",
+ "MaxTicks": 300,
+ "ScoreStreak": {
+  "MultiplierGrowthFactor": 1e+308,
+  "Max": "Infinity",
+  "ResetGrace": 2
+ }
+}

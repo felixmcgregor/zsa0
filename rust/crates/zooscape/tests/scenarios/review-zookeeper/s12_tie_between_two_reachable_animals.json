@@ -1,0 +1,88 @@
+{
+ "description": "Animals 0 and 3 stand at distance 4 on both sides of zk0 (spawn (6,5)): tie, zk0 idles in ticks 1-3 although both are reachable; in tick 4 animal 3 steps closer (d=3) and is chased and captured.",
+ "cages": [
+  [
+   1,
+   5
+  ],
+  [
+   6,
+   1
+  ],
+  [
+   6,
+   9
+  ],
+  [
+   11,
+   5
+  ]
+ ],
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "Max": 1
+  },
+  "WorldMap": "string:1111111111111\n1111114111111\n1112111111111\n1111111111111\n1111111111111\n1400003000041\n1111111111111\n1111111111111\n1111111111111\n1111114111111\n1111111111111\n1111111111111\n1111111111111",
+  "MaxTicks": 100000
+ },
+ "map": null,
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    3,
+    3
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ],
+   [
+    3,
+    1
+   ]
+  ],
+  [],
+  [
+   [
+    3,
+    3
+   ]
+  ],
+  [
+   [
+    3,
+    1
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

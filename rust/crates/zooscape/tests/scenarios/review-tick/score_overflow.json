@@ -1,0 +1,88 @@
+{
+ "note": "PointsPerPellet 1e9: (int)(points*multiplier) overflows -> int.MinValue on x64 .NET 8 (cvttsd2si), Score += wraps, the BMJ extra overflows too, and the capture loss Score*(100-37) is an int product that wraps before the double division.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Types": {
+    "BigMooseJuice": {
+     "Value": 3,
+     "Duration": 5
+    }
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  },
+  "PointsPerPellet": 1000000000,
+  "ScoreLossPercentage": 37
+ },
+ "map": "string:111111111\n142222241\n128222221\n122222221\n122232221\n122222221\n122222221\n142222241\n111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    2
+   ]
+  ],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [],
+  [],
+  [
+   [
+    0,
+    2
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

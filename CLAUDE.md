@@ -31,12 +31,16 @@ Reference code outside this repo, read-only:
 - `scripts/`: `verify.sh` (full lockstep suite), `engine_match.py` (real-engine batches),
   `stdio_bots/` (example Python bots).
 - `src/zsa0/viewer/`: replay → self-contained HTML (`build.py`, `viewer.js`, `viewer.css`,
-  `template.html`), `record_oracle.py`, and `selfcheck.mjs` (headless-Chrome checks).
+  `template.html`), `record_oracle.py`, `record_engine.py` (real-engine full logs from
+  `engine_match.py --full-logs` → replays, pages and a run index) and `selfcheck.mjs` (headless-Chrome checks).
 - `docs/`: `ORACLE_PROTOCOL.md`, `BOT_PROTOCOL.md`, `REPLAY_FORMAT.md` are the contracts
   between the parts.
 - `rust/src/` (PyO3 module `zsa0_rust`) and `src/zsa0/*.py`: the original single-player
   AlphaZero toy derived from advait/c4a0; to be rebuilt on the exact engine in phase 3.
 - `runs/`: generated output (arena results, replays, verification failures), git-ignored.
+- `RESULTS.md`: the results notebook. Append a dated entry for every new result (numbers, CIs,
+  caveats, simulator or real engine, data paths), keep its headline table current, and update the
+  README's "Results so far" summary. `REPORT.md` (at the end) is the polished final report.
 
 ## Commands
 
@@ -48,7 +52,7 @@ cargo run --release -p zsbots --bin zs-arena -- --help
 
 # .NET (SDK in ~/.dotnet on the dev machine; the scripts export PATH and HUSKY=0)
 dotnet/Oracle/build.sh
-scripts/verify.sh --quick                    # full suite without --quick takes ~40 min
+scripts/verify.sh --quick                    # full suite (incl. tests/scenarios) takes ~50 min at 8 jobs
 
 # Viewer
 python3 src/zsa0/viewer/build.py <replay> -o <out.html>

@@ -1,0 +1,92 @@
+{
+ "note": "Animals wrap left, right, up and down through border openings (DistanceCovered +1 each), and a move whose wrapped target is a wall is blocked (no distance, cool-down). Zookeeper enclosed.",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:111121111\n141121141\n101121101\n101121101\n222222222\n001121101\n101121101\n141121141\n111121113",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    2
+   ],
+   [
+    2,
+    2
+   ]
+  ],
+  [],
+  [],
+  [
+   [
+    0,
+    3
+   ],
+   [
+    2,
+    3
+   ]
+  ],
+  [],
+  [],
+  [
+   [
+    0,
+    4
+   ],
+   [
+    2,
+    1
+   ]
+  ],
+  [],
+  [
+   [
+    0,
+    2
+   ]
+  ],
+  [
+   [
+    0,
+    3
+   ]
+  ],
+  [],
+  [
+   [
+    2,
+    2
+   ]
+  ],
+  [],
+  [],
+  []
+ ]
+}

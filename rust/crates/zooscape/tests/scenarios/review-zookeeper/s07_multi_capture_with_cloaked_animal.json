@@ -1,0 +1,81 @@
+{
+ "description": "Animals 0 and 1 share the cell (2,5); 0 is cloaked (not viable), so zk0 picks 1 although both are at the same distance (ties count viable animals only), walks onto (2,5) and captures both (one with an active cloak, kept in the cage).",
+ "cages": [
+  [
+   1,
+   5
+  ],
+  [
+   2,
+   7
+  ],
+  [
+   11,
+   1
+  ],
+  [
+   11,
+   3
+  ]
+ ],
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "Max": 1
+  },
+  "WorldMap": "string:1111111111111\n1111111111141\n1111112111111\n1111111111141\n1111111111111\n1460003000001\n1101111111111\n1141111111111\n1111111111111\n1111111111111\n1111111111111\n1111111111111\n1111111111111",
+  "MaxTicks": 100000
+ },
+ "map": null,
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

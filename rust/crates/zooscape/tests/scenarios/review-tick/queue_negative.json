@@ -1,0 +1,65 @@
+{
+ "note": "CommandQueueSize -1: every command is rejected (Count 0 > -1), but Animal.AddCommand sets FirstCommandTimeStamp before the capacity check, so has_first_cmd becomes true and the FirstCommand tie-break (all else equal at the end) orders the animals by their first REJECTED command. The oracle only spaces the time stamps of ACCEPTED commands, so two rejected commands can carry the same DateTime.UtcNow value; the Rust stamps are always distinct.",
+ "settings": {
+  "MaxTicks": 3,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  },
+  "CommandQueueSize": -1
+ },
+ "map": "string:111111111\n140000041\n111111111\n111111111\n111131111\n111111111\n111111111\n140000041\n111121111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    4
+   ],
+   [
+    2,
+    4
+   ],
+   [
+    3,
+    4
+   ]
+  ],
+  [
+   [
+    3,
+    3
+   ],
+   [
+    2,
+    3
+   ]
+  ],
+  []
+ ]
+}

@@ -1,0 +1,93 @@
+{
+ "note": "a0: pick up Scavenger, activate it (moves in old dir onto a BMJ and picks it up), queue a backlog, walk into the zookeeper which stands on a pellet: eat THEN capture (score=(s+64*m)*0.9), TicksOnSpawn not incremented by the capture, queue+last command cleared, Scavenger stays active (scores around the cage), BMJ stays held, dir kept. t8: UseItem after capture moves the animal out of the cage in the pre-capture direction with BMJ active. Later the zookeeper walks onto a0 (TicksOnSpawn +1 at capture). a1: UseItem as first command (dir Idle): no move, repeated every tick. a2, a3: never command.",
+ "settings": {
+  "MaxTicks": 60,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:111111111\n147822241\n122222221\n122222221\n122232221\n122222221\n122222221\n142222241\n111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    5
+   ]
+  ],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    0,
+    2
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

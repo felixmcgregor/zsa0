@@ -1,0 +1,90 @@
+{
+ "note": "Pellet respawn delay 0. The map has one pellet. t4: the last pellet is eaten in a walk-in capture and respawns in the same tick because the eater is back in its cage, so the end check (after spawning) sees a pellet and the game goes on. t8: the last pellet is eaten without a capture; its same-tick respawn is blocked by the animal on the cell -> game over (no pellets), ranking and OrderedWinners compared (a1 vs a3 decided by FirstCommand: a1 sent one UseItem).",
+ "settings": {
+  "MaxTicks": 40,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  },
+  "PelletRespawn": {
+   "SpawnInterval": {
+    "Mean": 0,
+    "StdDev": 0,
+    "Min": 0,
+    "Max": 0
+   }
+  }
+ },
+ "map": "string:111111111\n111111111\n111111111\n141111111\n130020041\n111111111\n111111111\n141111141\n111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    2,
+    3
+   ]
+  ],
+  [],
+  [
+   [
+    2,
+    1
+   ]
+  ],
+  [
+   [
+    2,
+    3
+   ]
+  ],
+  [
+   [
+    2,
+    3
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    1,
+    5
+   ]
+  ],
+  [
+   [
+    2,
+    1
+   ],
+   [
+    0,
+    4
+   ]
+  ],
+  [],
+  [],
+  [],
+  []
+ ]
+}

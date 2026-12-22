@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Zsa0.Oracle;
 
@@ -33,6 +34,10 @@ internal static class Out
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         WriteIndented = false,
+        // Doubles bound from configuration strings can be NaN or infinite ("NaN", "Infinity",
+        // "1e400"); print them as "NaN" / "Infinity" / "-Infinity" (like WriteDouble) instead
+        // of failing to write the init line.
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
     /// <summary>Writes one JSON value followed by '\n' and flushes.</summary>
@@ -79,7 +84,7 @@ internal static class Out
     {
         if (!double.IsFinite(value))
         {
-            // Not representable as a JSON number; cannot happen with settings read from JSON.
+            // Not representable as a JSON number (settings such as StdDev "NaN" lead here).
             writer.WriteStringValue(value.ToString("R", CultureInfo.InvariantCulture));
             return;
         }

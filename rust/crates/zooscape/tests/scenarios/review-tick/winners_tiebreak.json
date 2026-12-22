@@ -1,0 +1,72 @@
+{
+ "note": "All scores 0 at the end (MaxTicks 14): ranking = reverse engine order. OrderedWinners: round 1 LeastDeaths drops a2, LeastTimeInCage keeps a0,a3, FarthestTraveled picks a0; round 2 a3 by TicksOnSpawn; round 3 a1 by LeastDeaths -> [0,3,1,2].",
+ "settings": {
+  "MaxTicks": 14,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  }
+ },
+ "map": "string:111111111\n140000001\n111111111\n140000001\n111111111\n143000001\n111111111\n140000001\n111111112",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    3,
+    4
+   ],
+   [
+    2,
+    4
+   ]
+  ],
+  [],
+  [
+   [
+    1,
+    4
+   ]
+  ],
+  [
+   [
+    3,
+    1
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

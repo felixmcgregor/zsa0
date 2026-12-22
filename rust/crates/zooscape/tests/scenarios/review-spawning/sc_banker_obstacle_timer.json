@@ -1,0 +1,29 @@
+{
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 0,
+    "StdDev": 2147483648,
+    "Min": -2147483648,
+    "Max": 2147483647
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 0,
+    "StdDev": 2147483648,
+    "Min": -2147483648,
+    "Max": 2147483647
+   }
+  }
+ },
+ "map": null,
+ "seed": 1178217,
+ "ticks": [
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

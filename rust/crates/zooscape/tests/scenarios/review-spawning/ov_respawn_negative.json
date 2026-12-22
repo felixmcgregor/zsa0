@@ -1,0 +1,12 @@
+{
+ "WorldMap": "generate:21|2|0.5|0.5",
+ "MaxTicks": 500,
+ "PelletRespawn": {
+  "SpawnInterval": {
+   "Mean": -2,
+   "StdDev": 3,
+   "Min": -6,
+   "Max": 2
+  }
+ }
+}

@@ -1,0 +1,6 @@
+{
+ "maxTicks": 333,
+ "powerUps": {
+  "distanceFromPlayers": 7
+ }
+}

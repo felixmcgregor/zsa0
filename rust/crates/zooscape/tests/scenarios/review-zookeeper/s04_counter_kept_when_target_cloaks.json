@@ -1,0 +1,83 @@
+{
+ "description": "TicksBetweenZookeeperRetarget=6, cloak Duration=2. zk0 targets animal 0 (n=1,2,3); animal 0 activates the cloak it picked up in tick 4: zk0 drops the target in tick 4 (not viable) and idles in tick 5 (nobody viable) with n still 3; it re-targets in tick 6 and the 6-tick retarget fires already in tick 8 (n 4,5,6 -> 0); capture in tick 11.",
+ "cages": [
+  [
+   1,
+   5
+  ],
+  [
+   4,
+   9
+  ],
+  [
+   11,
+   1
+  ],
+  [
+   11,
+   3
+  ]
+ ],
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Types": {
+    "ChameleonCloak": {
+     "Duration": 2
+    }
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "TicksBetweenZookeeperRetarget": 6,
+  "Zookeepers": {
+   "Max": 1
+  },
+  "WorldMap": "string:1111111111111\n1111111111141\n1111112111111\n1111111111141\n1111111111111\n1460000000031\n1111111111111\n1111111111111\n1111111111111\n1111411111111\n1111111111111\n1111111111111\n1111111111111",
+  "MaxTicks": 100000
+ },
+ "map": null,
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ]
+  ],
+  [],
+  [
+   [
+    0,
+    5
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

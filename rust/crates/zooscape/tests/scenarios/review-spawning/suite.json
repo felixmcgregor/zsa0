@@ -1,0 +1,25 @@
+{
+ "batches": [
+  {"settings": "ov_players_overflow.json", "driver": "mixed", "first_seed": 50000, "games": 40},
+  {"settings": "ov_negative_dist.json", "driver": "mixed", "first_seed": 51000, "games": 30},
+  {"settings": "ov_box_overflow.json", "driver": "mixed", "first_seed": 52000, "games": 30},
+  {"settings": "ov_timers_nonpositive.json", "driver": "mixed", "first_seed": 53000, "games": 30},
+  {"settings": "ov_respawn_zero.json", "driver": "hunter", "first_seed": 54000, "games": 20},
+  {"settings": "ov_respawn_zero.json", "driver": "mixed", "first_seed": 54100, "games": 20, "random_guids": true},
+  {"settings": "ov_respawn_one.json", "driver": "mixed", "first_seed": 55000, "games": 20},
+  {"settings": "ov_respawn_one.json", "driver": "camper", "first_seed": 55100, "games": 10},
+  {"settings": "ov_respawn_negative.json", "driver": "greedy", "first_seed": 56000, "games": 20},
+  {"settings": "ov_respawn_negative.json", "driver": "mixed", "first_seed": 56100, "games": 10},
+  {"settings": "ov_zk_max1.json", "driver": "mixed", "first_seed": 57000, "games": 15},
+  {"settings": "ov_zk_max2.json", "driver": "mixed", "first_seed": 57100, "games": 15},
+  {"settings": "ov_scavenger_order.json", "driver": "poweruphunter", "first_seed": 58000, "games": 30},
+  {"settings": "ov_scavenger_order.json", "driver": "useitem", "first_seed": 58100, "games": 20, "random_guids": true},
+  {"settings": "ov_durations_edge.json", "driver": "poweruphunter", "first_seed": 59000, "games": 30},
+  {"settings": "ov_weights_mixed.json", "driver": "mixed", "first_seed": 60000, "games": 20},
+  {"settings": "ov_weights_ones.json", "driver": "mixed", "first_seed": 60100, "games": 20},
+  {"settings": "ov_initial_powerups.json", "driver": "poweruphunter", "first_seed": 61000, "games": 20},
+  {"settings": "ov_initial_powerups.json", "driver": "mixed", "first_seed": 61100, "games": 20},
+  {"settings": "ov_w_equals_s.json", "driver": "mixed", "first_seed": 62000, "games": 30},
+  {"settings": "ov_scavenger_overflow.json", "driver": "poweruphunter", "first_seed": 63000, "games": 30}
+ ]
+}

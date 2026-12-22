@@ -1,0 +1,75 @@
+{
+ "note": "Pellet respawn delay -3: every eaten pellet is filed under a past tick, is never processed and stays in PelletsToRespawn (and in the dump) for the rest of the game; ProcessPelletSpawning runs (Count != 0) but finds nothing for the current tick.",
+ "settings": {
+  "MaxTicks": 30,
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  },
+  "PelletRespawn": {
+   "SpawnInterval": {
+    "Mean": -3,
+    "StdDev": 0,
+    "Min": -3,
+    "Max": -3
+   }
+  }
+ },
+ "map": "string:111111111\n142222241\n111111111\n111111111\n111131111\n111111111\n111111111\n142222241\n111111111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    3,
+    3
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   [
+    0,
+    3
+   ],
+   [
+    3,
+    4
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

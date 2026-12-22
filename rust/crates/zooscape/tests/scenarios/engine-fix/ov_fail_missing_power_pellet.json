@@ -1,0 +1,22 @@
+{
+ "WorldMap": "string:111111111111111\n140222212222041\n102252212522201\n122111212111221\n122162222261221\n122212121212221\n112222282222211\n122272232722221\n112222282222211\n122212121212221\n122162222261221\n122111212111221\n102252212522201\n140222212222041\n111111111111111",
+ "MaxTicks": 600,
+ "PowerUps": {
+  "SpawnInterval": {
+   "Mean": 4,
+   "StdDev": 1,
+   "Min": 1,
+   "Max": 8
+  },
+  "DistanceFromPlayers": 1,
+  "DistanceFromOtherPowerUps": 1,
+  "Types": {
+   "PowerPellet": {
+    "Duration": "x"
+   },
+   "Scavenger": {
+    "RarityWeight": 30
+   }
+  }
+ }
+}

@@ -2,11 +2,12 @@
 
 # zsa0
 
-**Could a tree-search bot have beaten _sisterbottina_, the heuristic bot submitted to the
-Entelect Challenge 2025?**
+**Could an MCTS bot, and in the end an AlphaZero-style one trained by self-play, have beaten
+_sisterbottina_, the heuristic bot submitted to the Entelect Challenge 2025?**
 
 An exact Rust port of the competition's _Zooscape_ engine, checked tick by tick against the
-real C# engine, plus an arena, a replay viewer and MCTS bots to find out.
+real C# engine, plus an arena, a replay viewer, MCTS bots and an AlphaZero training pipeline to
+find out.
 
 [![CI](https://github.com/felixmcgregor/zsa0/actions/workflows/ci.yaml/badge.svg)](https://github.com/felixmcgregor/zsa0/actions/workflows/ci.yaml)
 ![Rust](https://img.shields.io/badge/rust-stable-orange?logo=rust)
@@ -35,19 +36,64 @@ things, built in this order:
    draws, the same A* tie-breaks and the same command-queue quirks.
 2. **A fair arena.** Bots see only what the real engine sends them and get the same per-tick time
    budget, and the results come with confidence intervals.
-3. **Search bots** (MCTS variants), later guided by a network trained on self-play.
+3. **Search bots.** First MCTS with hand-written evaluation, to find the search setup that works
+   for this game. Then **AlphaZero**: the same kind of search guided by a policy/value network
+   trained by self-play on the exact simulator (see [the AlphaZero plan](#the-alphazero-plan)).
 4. **Final runs on the real, unmodified engine.**
+
+## Results so far
+
+Every result goes into **[RESULTS.md](RESULTS.md)** as it comes in, with the numbers,
+confidence intervals, caveats and data paths. A full report will follow at the end. In short:
+
+| | Finding | Status |
+|---|---|---|
+| 🎯 Simulator | Exact: 2,655 games / 2.7 M ticks in lockstep with the real engine, 0 mismatches | ✅ done |
+| 🌳 Macro-action MCTS | **Beats sisterbottina on the real competition engine.** Against three native sisterbottinas it won 13 of 16 games and finished ahead of their average in all 16, with mean placement 1.19 against 2.94 and +136k points per game (95 % CI +85k to +188k) | ✅ real engine |
+| 🌲 Beam search | **Beats sisterbottina on the real competition engine.** Against three native sisterbottinas it won 14 of 16 games, with mean placement 1.19 against 2.94 and +188k points per game (95 % CI +108k to +268k). The simulator had predicted +190k (21 of 24 wins) | ✅ real engine |
+| 🌳 UCT (MCTS) | **Beats sisterbottina in the simulator**: 27 wins in 64 games against three of them, +43k points per game (95 % CI +20k to +66k). Only level with it in the real-engine four-way | ✅ simulator |
+| 🏟️ Tournament | Simulator, 64 games per bot against three Rust sisterbottinas. All three beat it: beam +171k per game (57 wins), macro MCTS +84k (37), UCT +43k (27). Swapping in the original C# bot gives the same margins for beam and macro | ✅ simulator |
+| 🏆 Four-way league | All four in the same real-engine games (16 games, seats rotated). **Beam won 13** and finished above each of the others in 14–15 of 16, by +81k to +122k points per game. Macro MCTS, UCT and sisterbottina followed in that order, too close to separate at 16 games | ✅ real engine |
+| 🧠 AlphaZero | The pipeline runs end to end, and all 12 defects found in review are fixed. **No strength yet:** the small test net only imitates a greedy bot. It finished last in all 20 games against three Rust sisterbottinas, and three tiny self-play generations did not improve it. The real training campaign has not run | ⏳ first GPU run, then the training campaign |
+
+**Short answer so far: yes, and for MCTS too.** On the real, unmodified engine, an MCTS bot that
+plans over macro-actions (eat along a trail, fetch a power-up, head for a dense region, use an item,
+flee) beats sisterbottina by about 136k points per game. A beam-search planner does the same by about
+188k. On these 16 maps the two are not distinguishable from each other. Both bots check their plans
+against the exact simulator, and the simulator predicted both real-engine results. Plain UCT over
+single moves also beats sisterbottina, by a smaller margin and so far only in the simulator, where a
+408-game tournament ranks them beam, macro MCTS, UCT.
+
+What decides games is power-ups, Scavengers above all, at 50–85k points per use. The winners get
+there in different ways:
+- **Beam** models where the engine will spawn the next power-up and is the closest animal when it
+  appears.
+- **Macro MCTS** sets off a Scavenger in denser pellet boxes: 83k per use against sisterbottina's
+  61k.
+
+Both get captured half as often as sisterbottina or less (0.1–0.25 times per game, against 0.4–0.56).
+
+When they all play together, the Scavenger race decides the order. Beam was the nearest animal at
+22 Scavenger spawns and took all 22. Beam takes 40 % of the
+Scavengers, and macro's 1-vs-3 margin over sisterbottina shrinks to an insignificant +42k.
+
+**Does beam's game knowledge make the MCTS bots stronger?** For UCT, yes: with beam's spawn model, an
+item-slot policy and a fix for late moves, it won 26 of 48 simulator games against three
+sisterbottinas, up from 15 (placement −0.52, CI −0.93 to −0.11). For macro MCTS, not measurably: 33
+wins against 31. What keeps beam ahead of macro is still an open question.
 
 ## What is here
 
 | | |
 |---|---|
-| 🎯 **Exact engine port**<br>`rust/crates/zooscape` | 1,560 games and 2.2 M ticks run in lockstep against the real C# engine, with the **full internal state** (including private fields) compared after every tick: **0 mismatches**. About 1.3 µs per tick, with no heap allocation per tick. |
+| 🎯 **Exact engine port**<br>`rust/crates/zooscape` | 2,655 games and 2.7 M ticks run in lockstep against the real C# engine, with the **full internal state** (including private fields) compared after every tick: **0 mismatches**. Three independent reviewers compared the C# and Rust line by line and turned every suspicion into a lockstep test: no rule divergence. Even the settings file is read exactly as .NET reads it. About 1.3 µs per tick, with no heap allocation per tick. |
 | 🏟️ **Arena**<br>`zs-arena` | Runs games in parallel with any mix of in-process Rust bots and external stdio bots, including the unmodified C# sisterbottina through a bridge. Models the engine's command timing and reports paired comparisons with 95 % CIs. |
-| 🔍 **Hidden-state tracker**<br>`rust/crates/zstracker` | Rebuilds what a bot can't see (score streaks, zookeeper targets and retarget timers, pellet respawns) from the observation stream. |
+| 🔍 **Hidden-state tracker**<br>`rust/crates/zstracker` | Rebuilds what a bot can't see (score streaks, zookeeper targets and retarget timers, pellet respawns) from the observation stream. Over 200 games, seen from each of the 4 animals, every hidden field comes out exact, except an opponent's direction after it walks into a wall (99.2 %). About 0.25 ms per tick. |
 | 🎬 **Replay viewer**<br>`src/zsa0/viewer` | One self-contained HTML file per game. It needs no server or network and opens in any browser. |
 | 🔌 **Real-engine harness**<br>`dotnet/SignalRShim`, `scripts/engine_match.py` | Puts any stdio bot into a real `Zooscape.dll` game and collects placements and scores. |
-| 🌲 **Search bots** | In progress: open-loop UCT, MCTS over macro-actions, and beam search as a non-MCTS control. |
+| 🐾 **sisterbottina in Rust**<br>`rust/crates/zsbot_sister` | A literal port of the submitted C# bot. With the C# random tie-breaks pinned to the same values, it makes the same decision on all 151,523 states tested. In normal play it agrees with the real bot as often as the real bot agrees with itself (93 %), with matching scores. It decides in 0.44 ms (the real bot takes 13 ms), so it serves as a fast opponent, an opponent model inside search, and a teacher for AlphaZero. |
+| 🌲 **Search bots**<br>`rust/crates/zsbot_*` | In progress: open-loop UCT, MCTS over macro-actions, and beam search as a non-MCTS control. A tournament against sisterbottina picks the best design. |
+| 🧠 **AlphaZero pipeline**<br>`rust/crates/zsbot_az`, `src/zsa0/az` | A policy/value network trained on self-play on the exact simulator, bootstrapped by imitating a greedy bot. Each animal searches its own PUCT tree, and all four are evaluated in one batched network call per simulation. Features come only from what a bot can see plus the tracker. Inference is hand-written AVX2 Rust that matches PyTorch to 3e-7, giving about 200 simulations per 150 ms move with the default net. PyTorch training runs in a resumable, gated generation loop started with one command. Two adversarial reviews found 12 defects, all fixed and kept as regression tests: among them, self-play policy targets that were mostly exploration noise, and a gate that promoted new nets on noise. Self-play and training can also run on a GPU (tested on the CPU only so far, see [docs/GPU.md](docs/GPU.md)). |
 
 ## Watching games
 
@@ -69,6 +115,7 @@ next/previous event. The URL follows what you see, e.g. `game.html#tick=960&spee
 
 ```sh
 python3 src/zsa0/viewer/build.py game.replay.jsonl.gz -o game.html
+python3 src/zsa0/viewer/record_engine.py runs/engine/<batch>   # real-engine games run with --full-logs: replays, pages and an index
 ```
 
 <br clear="right">
@@ -98,6 +145,53 @@ fuzzed command streams through both engines and diffs the full states. `scripts/
 the whole suite: RNG, maps and A* primitives, then thousands of games under competition and
 perturbed settings. Golden traces let `cargo test -p zooscape` (and CI) replay lockstep games
 without .NET. The engine quirks and findings are written up in [PLAN.md](PLAN.md).
+
+## The AlphaZero plan
+
+The end goal is an AlphaZero-style bot: Monte Carlo tree search whose move priors and position
+values come from a neural network trained by self-play. It is built in two steps.
+
+1. **Search first (phase 2).** MCTS bots with hand-written evaluation work out what search has
+   to cope with in this game: four animals moving at once, random spawns and hidden engine
+   state. They search the exact simulator from the tracker's reconstruction of the hidden state.
+   They settle the design questions: single moves or macro-actions, how to model opponents, how
+   far ahead to look. They are also the baseline the network has to beat.
+2. **Network-guided search (phase 3).** A policy/value network replaces the hand-written
+   evaluation.
+   - **Inputs:** what a bot sees plus the tracker's estimates, never the true hidden state, so
+     training and play use the same features.
+   - **Search:** PUCT over the animal's own moves. In self-play, one decoupled search per tick
+     gives improved move distributions for all four animals.
+   - **Targets:** the search's visit counts for the policy and the final placement for the value,
+     plus short-horizon auxiliary targets.
+   - **Bootstrap:** behaviour cloning from the best hand-written bot and from the Rust port of
+     sisterbottina. Then self-play generations follow, each gated against the previous one in
+     the arena.
+   - **Inference in Rust:** the competition bot is a single binary that answers within the
+     150 ms budget.
+
+**Is this really AlphaZero?** Yes. The loop is AlphaZero's: the current network plays games
+against itself with PUCT search, the network is trained on the search's visit counts (policy)
+and on the game results (value), and the new network plays the next batch of games. What
+differs are adaptations to this game and to a small compute budget:
+
+- **Four animals move at once.** Each animal searches its own tree (decoupled PUCT), and one
+  batched network call evaluates all four per simulation. One self-play search gives training
+  targets for all four animals.
+- **A head start from imitation.** Generation 0 imitates a hand-written bot, as AlphaGo did
+  (AlphaZero started from random play, which costs far more compute). The imitation data's share
+  of training halves every generation: 25 %, 12.5 %, and so on.
+- **KataGo's tricks for small budgets.** Only some searches are full size and give policy
+  targets (playout-cap randomisation). The exploration noise added at the root is removed from
+  the targets again (policy-target pruning), so the network learns the search's opinion and not
+  the noise.
+- **A gate.** As in AlphaGo Zero (AlphaZero dropped it), a new network replaces the best one only
+  if it beats it in an arena match by a margin that a one-sided 95 % confidence bound supports.
+
+Compute is the constraint. The development machine has no GPU, and a small CNN over the full
+51×51 board evaluates only a few hundred positions per second on its CPU. So the networks are
+kept small, using egocentric views and engineered features such as distance maps. The pipeline
+is device-agnostic, so the training campaign can move to a GPU.
 
 ## Quick start
 
@@ -149,6 +243,11 @@ scripts/engine_match.py --players native:sisterbottina refbot refbot refbot --ga
 rust/crates/zooscape/   the exact engine port (one crate, no bot code) + zs-verify
 rust/crates/zsbots/     observation type, Bot trait, baseline bots, stdio serving, arena (zs-arena, zs-bot)
 rust/crates/zstracker/  hidden-state tracker: observation stream -> full game state for search
+rust/crates/zsbot_uct/, zsbot_macro/, zsbot_beam/   search bots with hand-written evaluation (in progress)
+rust/crates/zsbot_sister/   Rust port of sisterbottina: fast opponent, opponent model, AlphaZero teacher
+rust/crates/zsbot_tournament/   arena runs comparing the search bots with sisterbottina
+rust/crates/zsbot_az/   AlphaZero: features, PUCT search, self-play, Rust inference, the bot (in progress)
+src/zsa0/az/            AlphaZero training in PyTorch and the generation loop (in progress)
 dotnet/Oracle/          C# harness running the unmodified engine in lockstep with the port
 dotnet/BotBridge/       sisterbottina's unmodified BotService behind the stdio bot protocol
 dotnet/RefBot/          the engine's ReferenceBot, published unmodified
@@ -164,10 +263,10 @@ rust/src/, src/zsa0/    the original AlphaZero toy (see below), to be rebuilt on
 
 | Phase | Status |
 |---|---|
-| 1. Exact simulator | ✅ Oracle, RNG/map/A* ports and tick port done; the lockstep suite is clean. 🔎 An independent adversarial review is in progress. |
-| 2. An MCTS bot that works well | ✅ Arena, BotBridge, viewer and tracker. 🚧 Search bots (UCT, macro-action MCTS, beam) and a tournament against sisterbottina. |
-| 3. Training and inference pipelines | ⏳ Self-play samples, a small CPU-friendly policy/value net, network-guided search. |
-| 4. The real engine | ✅ SignalR shim and `engine_match.py`. ⏳ The final MCTS-vs-sisterbottina runs. |
+| 1. Exact simulator | ✅ Done. A three-reviewer audit found no rule divergence. After the fix pass, the full lockstep suite (2,655 games, 2.7 M ticks, including every audit scenario) is clean. |
+| 2. An MCTS bot that works well | ✅ Arena, BotBridge, viewer, tracker and a verified Rust port of sisterbottina. ✅ Macro-action MCTS and beam search beat sisterbottina, and so does UCT in the simulator. ✅ Tournament of all three. 🚧 MCTS with the beam bot's evaluation. |
+| 3. AlphaZero: training and inference | ✅ The pipeline is built and reviewed (features, PUCT, self-play, PyTorch training, Rust inference, generation loop), and the 12 defects the reviews found are fixed. ✅ GPU self-play and training, tested on the CPU only. ⏳ The first run on a real GPU, then the training campaign. |
+| 4. The real engine | ✅ SignalR shim and `engine_match.py`. ✅ Against three native sisterbottinas, macro-action MCTS won 13 of 16 games (+136k per game) and beam search 14 of 16 (+188k). ⏳ Larger batches for the tournament winner. |
 
 Results will be reported as arena batches with confidence intervals over the same seeds for
 every bot, with real-engine results kept separate.
@@ -178,12 +277,13 @@ every bot, with real-engine results kept separate.
 - [docs/ORACLE_PROTOCOL.md](docs/ORACLE_PROTOCOL.md): the C# oracle's modes and its full STATE dump
 - [docs/BOT_PROTOCOL.md](docs/BOT_PROTOCOL.md): writing a bot in any language
 - [docs/REPLAY_FORMAT.md](docs/REPLAY_FORMAT.md): the replay files the viewer reads
+- [docs/GPU.md](docs/GPU.md): setting up a GPU machine and running the AlphaZero campaign there
 
 ## Where it started: an AlphaZero toy
 
 zsa0 began as an adaptation of [advait/c4a0](https://github.com/advait/c4a0), an AlphaZero for
-Connect Four, to a simplified single-player version of the game. Its pieces are still here and
-are the starting point for phase 3:
+Connect Four, to a simplified single-player version of the game. Its pieces are still here.
+Phase 3 rebuilds AlphaZero on the exact engine in `rust/crates/zsbot_az` and `src/zsa0/az`:
 
 - `rust/src`: game rules, MCTS and multi-threaded self-play, exposed to Python through
   [PyO3](https://pyo3.rs);

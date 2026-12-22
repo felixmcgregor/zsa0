@@ -1,0 +1,42 @@
+{
+ "WorldMap": "generate:31|11|1|1",
+ "MaxTicks": 800,
+ "PointsPerPellet": 7,
+ "ScoreStreak": {
+  "MultiplierGrowthFactor": 0.0137,
+  "Max": 1000,
+  "ResetGrace": 60
+ },
+ "PowerUps": {
+  "SpawnInterval": {
+   "Mean": 3,
+   "StdDev": 1,
+   "Min": 1,
+   "Max": 5
+  },
+  "DistanceFromPlayers": 2,
+  "DistanceFromOtherPowerUps": 1,
+  "Types": {
+   "PowerPellet": {
+    "RarityWeight": 6,
+    "Value": 13,
+    "Duration": 0
+   },
+   "Scavenger": {
+    "RarityWeight": 8,
+    "Value": 3,
+    "Duration": 6
+   },
+   "ChameleonCloak": {
+    "RarityWeight": 1,
+    "Value": 0,
+    "Duration": 4
+   },
+   "BigMooseJuice": {
+    "RarityWeight": 2,
+    "Value": 4,
+    "Duration": 3
+   }
+  }
+ }
+}

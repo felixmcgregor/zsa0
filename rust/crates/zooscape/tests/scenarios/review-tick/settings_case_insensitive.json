@@ -1,0 +1,50 @@
+{
+ "note": "Settings binding: the overlay key is 'maxTicks' (wrong case). The oracle's .NET binder is case-insensitive and binds MaxTicks=0 (game over after tick 1; see the trace init line); Settings::with_overlay is case-sensitive and silently ignores the key (MaxTicks stays 2000). Lockstep PASSES by design because zs-verify builds the Rust settings from the oracle's bound init line, so this file documents a tooling difference, not an engine one.",
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   },
+   "Max": 1
+  },
+  "maxTicks": 0
+ },
+ "map": "string:111111111\n140000041\n111111111\n111111111\n111131111\n111111111\n111111111\n140000041\n111121111",
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    3,
+    3
+   ],
+   [
+    1,
+    5
+   ]
+  ],
+  []
+ ]
+}

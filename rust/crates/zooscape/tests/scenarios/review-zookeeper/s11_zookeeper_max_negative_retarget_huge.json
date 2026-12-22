@@ -1,0 +1,82 @@
+{
+ "description": "Zookeepers.Max=-3 and TicksBetweenZookeeperRetarget=2147483647 (never retargets).",
+ "cages": [
+  [
+   1,
+   5
+  ],
+  [
+   4,
+   10
+  ],
+  [
+   11,
+   1
+  ],
+  [
+   11,
+   3
+  ]
+ ],
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "TicksBetweenZookeeperRetarget": 2147483647,
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 1,
+    "StdDev": 0,
+    "Min": 1,
+    "Max": 1
+   },
+   "Max": -3
+  },
+  "WorldMap": "string:1111111111111\n1111111111141\n1111112111111\n1111111111141\n1111111111111\n1400000030001\n1111011111111\n1111011111111\n1111011111111\n1111011111111\n1111411111111\n1111111111111\n1111111111111",
+  "MaxTicks": 100000
+ },
+ "map": null,
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    3
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []
+ ]
+}

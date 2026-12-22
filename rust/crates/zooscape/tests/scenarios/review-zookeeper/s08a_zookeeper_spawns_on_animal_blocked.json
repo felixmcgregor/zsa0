@@ -1,0 +1,81 @@
+{
+ "description": "zk1 spawns (end of tick 8) on the zookeeper spawn cell where animal 2 stands; animal 2 keeps pushing into the wall above, so in tick 9 its own consequences capture it without a move; zk0 (whose counter was kept at 4 after its first target was caught) drops it as not viable.",
+ "cages": [
+  [
+   1,
+   9
+  ],
+  [
+   1,
+   11
+  ],
+  [
+   6,
+   6
+  ],
+  [
+   11,
+   5
+  ]
+ ],
+ "settings": {
+  "PowerUps": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Obstacles": {
+   "SpawnInterval": {
+    "Mean": 100000,
+    "StdDev": 0,
+    "Min": 100000,
+    "Max": 100000
+   }
+  },
+  "Zookeepers": {
+   "SpawnInterval": {
+    "Mean": 8,
+    "StdDev": 0,
+    "Min": 8,
+    "Max": 8
+   },
+   "Max": 2
+  },
+  "WorldMap": "string:1111111111111\n1111111111111\n1111112111111\n1111111111111\n1111111111111\n1100003000041\n1111114111111\n1111111111111\n1111111111111\n1411111111111\n1111111111111\n1411111111111\n1111111111111",
+  "MaxTicks": 100000
+ },
+ "map": null,
+ "seed": 1,
+ "ticks": [
+  [
+   [
+    3,
+    3
+   ]
+  ],
+  [
+   [
+    3,
+    1
+   ]
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   [
+    2,
+    1
+   ]
+  ],
+  [],
+  [],
+  [],
+  []
+ ]
+}

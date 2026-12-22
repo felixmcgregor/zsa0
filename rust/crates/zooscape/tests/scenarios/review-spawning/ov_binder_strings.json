@@ -1,0 +1,8 @@
+{
+ "MaxTicks": "444",
+ "PowerUps": {
+  "SpawnInterval": {
+   "StdDev": "2.5"
+  }
+ }
+}

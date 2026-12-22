@@ -8,19 +8,26 @@
 //! zs-verify game  --seeds A..B [--driver NAME] [--settings FILE] [--map WORLDMAP]
 //!                 [--max-ticks N] [--jobs J] [--script FILE]... [--search-cap N]
 //!                 [--random-guids] [--record DIR] [--trace DIR [--trace-states K]] [--label L]
-//! zs-verify suite [--scale X] [--jobs J] [--skip-prims]
+//! zs-verify suite [--scale X] [--jobs J] [--skip-prims] [--skip-scenarios]
+//! zs-verify scenarios [--scale X] [--jobs J] [--only TEXT]
+//! zs-verify settings [--corpus FILE]... [--jobs J]
 //! zs-verify bench [--seed S] [--games G]
 //! ```
+//!
+//! `scenarios` runs everything under `rust/crates/zooscape/tests/scenarios/` (see
+//! `scenarios.rs`), `settings` the settings binding corpora there; `suite` includes both.
 //!
 //! Global option (any subcommand): `--oracle PATH` (default `$ZS_ORACLE` or
 //! `<repo>/dotnet/out/oracle/Oracle.dll`). Exit code 0 only if every comparison matched.
 
 mod batch;
 mod bench;
+mod binding;
 mod drivers;
 mod lockstep;
 mod oracle;
 mod prims;
+mod scenarios;
 mod util;
 
 use batch::{run_batch, BatchSummary};
@@ -39,7 +46,9 @@ const USAGE: &str = "usage:
   zs-verify game  --seeds A..B [--driver NAME] [--settings FILE] [--map WORLDMAP] [--max-ticks N]
                   [--jobs J] [--script FILE]... [--search-cap N] [--random-guids]
                   [--record DIR] [--trace DIR [--trace-states K]] [--label L]
-  zs-verify suite [--scale X] [--jobs J] [--skip-prims]
+  zs-verify suite [--scale X] [--jobs J] [--skip-prims] [--skip-scenarios]
+  zs-verify scenarios [--scale X] [--jobs J] [--only TEXT]
+  zs-verify settings [--corpus FILE]... [--jobs J]
   zs-verify bench [--seed S] [--games G]
 global: --oracle PATH
 drivers: mixed (default: a random kind per animal), random, greedy, hunter, idle, spam,
@@ -167,6 +176,27 @@ fn run(command: &str, args: &mut Args) -> Result<bool, String> {
         }
         "game" => game_command(&oracle, args),
         "suite" => suite_command(&oracle, args),
+        "scenarios" => scenarios_command(&oracle, args),
+        "settings" => {
+            let corpora = args.values("--corpus")?;
+            let jobs = args.parsed("--jobs")?.unwrap_or_else(default_jobs);
+            args.finish()?;
+            let corpora: Vec<PathBuf> = if corpora.is_empty() {
+                scenarios::collect(&scenarios_root(), &|n| n)?.corpora
+            } else {
+                corpora.iter().map(|p| absolute(p)).collect::<Result<_, _>>()?
+            };
+            if corpora.is_empty() {
+                return Err("settings: no binding corpus found".into());
+            }
+            let mut ok = true;
+            for corpus in &corpora {
+                let report = binding::check(&oracle, corpus, jobs);
+                println!("{}", report.line());
+                ok &= report.ok();
+            }
+            Ok(ok)
+        }
         "bench" => {
             let seed = args.parsed("--seed")?.unwrap_or(4242);
             let games = args.parsed("--games")?.unwrap_or(5);
@@ -283,11 +313,81 @@ fn print_summary(batches: &[BatchSummary], total: &BatchSummary) {
     }
 }
 
+fn scenarios_root() -> PathBuf {
+    repo_root().join("rust/crates/zooscape/tests/scenarios")
+}
+
+/// Runs the binding corpora and the game batches of `plan`; returns the corpus report lines,
+/// the batch summaries and whether everything passed.
+fn run_scenarios(
+    oracle: &Path,
+    plan: &scenarios::Scenarios,
+    jobs: usize,
+) -> (Vec<String>, Vec<BatchSummary>, bool) {
+    let mut ok = true;
+    let mut lines = Vec::new();
+    for corpus in &plan.corpora {
+        let report = binding::check(oracle, corpus, jobs);
+        eprintln!("{}", report.line());
+        ok &= report.ok();
+        lines.push(report.line());
+    }
+    let mut batches = Vec::new();
+    for (label, games) in &plan.batches {
+        let summary = run_batch(oracle, label, games, jobs);
+        eprintln!("{}", summary.line());
+        ok &= summary.ok();
+        batches.push(summary);
+    }
+    (lines, batches, ok)
+}
+
+/// Everything under `tests/scenarios` (`--only TEXT`: batches whose label contains TEXT).
+fn scenarios_command(oracle: &Path, mut args: Args) -> Result<bool, String> {
+    let scale: f64 = args.parsed("--scale")?.unwrap_or(1.0);
+    let jobs = args.parsed("--jobs")?.unwrap_or_else(default_jobs);
+    let only = args.value("--only")?;
+    args.finish()?;
+    let n = |count: usize| ((count as f64 * scale).ceil() as usize).max(1);
+    let started = Instant::now();
+    let mut plan = scenarios::collect(&scenarios_root(), &n)?;
+    if let Some(only) = &only {
+        plan.batches.retain(|(label, _)| label.contains(only.as_str()));
+        plan.corpora.retain(|path| path.to_string_lossy().contains(only.as_str()));
+    }
+    eprintln!("{}", plan.summary());
+    let (lines, batches, ok) = run_scenarios(oracle, &plan, jobs);
+    let mut total = BatchSummary::new("total");
+    for batch in &batches {
+        total.merge(batch);
+    }
+    total.wall = started.elapsed();
+    println!();
+    println!("==== zs-verify scenarios (scale {scale}, {jobs} jobs) ====");
+    println!("{}", plan.summary());
+    for line in &lines {
+        println!("{line}");
+    }
+    print_summary(&batches, &total);
+    println!(
+        "{} games, {} ticks compared, {} mismatches, {} errors, {:.0}s",
+        total.games,
+        total.ticks,
+        total.mismatches.len(),
+        total.errors.len(),
+        started.elapsed().as_secs_f64()
+    );
+    let ok = ok && total.ok();
+    println!("{}", if ok { "SCENARIOS PASSED" } else { "SCENARIOS FAILED" });
+    Ok(ok)
+}
+
 /// The standard suite (what `scripts/verify.sh` runs). `scale` multiplies all sizes.
 fn suite_command(oracle: &Path, mut args: Args) -> Result<bool, String> {
     let scale: f64 = args.parsed("--scale")?.unwrap_or(1.0);
     let jobs = args.parsed("--jobs")?.unwrap_or_else(default_jobs);
     let skip_prims = args.flag("--skip-prims");
+    let skip_scenarios = args.flag("--skip-scenarios");
     args.finish()?;
     let n = |count: usize| ((count as f64 * scale).ceil() as usize).max(1);
     let started = Instant::now();
@@ -397,6 +497,20 @@ fn suite_command(oracle: &Path, mut args: Args) -> Result<bool, String> {
         eprintln!("{}", summary.line());
         total.merge(&summary);
         batches.push(summary);
+    }
+    // Every file under tests/scenarios: binding corpora, scripts, overlays, world files.
+    if !skip_scenarios {
+        let scenario_plan = scenarios::collect(&scenarios_root(), &n)?;
+        eprintln!("{}", scenario_plan.summary());
+        lines.push(scenario_plan.summary());
+        let (corpus_lines, scenario_batches, scenarios_ok) =
+            run_scenarios(oracle, &scenario_plan, jobs);
+        all_ok &= scenarios_ok;
+        lines.extend(corpus_lines);
+        for summary in scenario_batches {
+            total.merge(&summary);
+            batches.push(summary);
+        }
     }
     total.wall = started.elapsed();
     all_ok &= total.ok();
