@@ -267,7 +267,9 @@ def bot_table(games, lines, js):
     for sp in order:
         st = stats[sp]
         g = st["games"] if st["games"] == st["player_games"] else f"{st['games']}/{st['player_games']}"
-        f = lambda k, d=2, sc=1.0: CIfmt(st[k], d, sc)
+        def f(k, d=2, sc=1.0, st=st):
+            return CIfmt(st[k], d, sc)
+
         lines.append(f"{sp:<22}{g:>9}{f('place'):>15}{f('score', 0):>22}{f('win', 1, 100):>14}"
                      f"{f('captured'):>13}{f('pu_used'):>12}{f('scav_won'):>12}"
                      f"{(st['scav_points_per_use'] or 0):>14.0f}{100 * st['late_rate']:>8.2f}")
@@ -485,7 +487,7 @@ def game_load(d):
                 _LOAD.append((e["t"], e["load1"]))
     m = d.get("meta") or {}
     t0, t1 = m.get("started"), m.get("finished")
-    v = [l for t, l in _LOAD if t0 and t1 and t0 <= t <= t1]
+    v = [load for t, load in _LOAD if t0 and t1 and t0 <= t <= t1]
     v += [x for x in (m.get("load1_start"), m.get("load1_end")) if x is not None]
     return sum(v) / len(v) if v else None
 
@@ -538,7 +540,9 @@ def holds(games, lines, js):
         if not v:
             lines.append(f"  {sp:<22} no uses")
             continue
-        q = lambda f: v[int(f * (len(v) - 1))]
+        def q(f, v=v):
+            return v[int(f * (len(v) - 1))]
+
         lines.append(f"  {sp:<22} {sum(v) / len(v):6.1f} / {q(0.5)} / {q(0.9)} / {v[-1]}  (n={len(v)})")
         out[sp] = {"n": len(v), "mean": sum(v) / len(v), "p50": q(0.5), "p90": q(0.9), "max": v[-1]}
     js["holds"] = out

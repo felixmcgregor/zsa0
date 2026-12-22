@@ -60,10 +60,10 @@ def bfs(cells, w, h, x, y, maxd):
 
 
 def analyse(path):
-    lines = [json.loads(l) for l in gzip.open(path, "rt")]
+    lines = [json.loads(line) for line in gzip.open(path, "rt")]
     header = lines[0]
     players = [p["kind"] for p in header["players"]]
-    ticks = [l["state"] for l in lines if l["type"] == "tick"]
+    ticks = [line["state"] for line in lines if line["type"] == "tick"]
     for t in ticks:  # rows of digit strings -> flat list of ints
         t["cells"] = [ord(ch) - 48 for row in t["cells"] for ch in row]
     w = h = int(len(ticks[0]["cells"]) ** 0.5)

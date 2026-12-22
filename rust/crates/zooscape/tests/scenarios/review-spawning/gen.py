@@ -227,9 +227,9 @@ put([(0, 2), (6, 7)], "5")  # power pellets: 2nd in x-outer order, 5th / 3rd in 
 # only inside a box that wrapped around the edges
 put([(7, 0), (8, 0), (7, 1), (8, 1), (7, 2), (8, 2), (0, 7), (1, 7), (2, 7), (0, 8), (1, 8),
      (2, 8), (0, 6), (1, 6), (6, 0), (6, 1)], "2")
-O = ["".join(row) for row in g]
-O_MAP = check_map(O)
-order = cages(O)
+OPEN = ["".join(row) for row in g]
+O_MAP = check_map(OPEN)
+order = cages(OPEN)
 a_tl, a_br = order.index((1, 0)), order.index((7, 8))
 UP, DOWN, LEFT, RIGHT, USE = 1, 2, 3, 4, 5
 ticks = [
@@ -313,4 +313,4 @@ write("ov_binder_camel_case.json", {"maxTicks": 333, "powerUps": {"distanceFromP
 write("ov_binder_strings.json", {"MaxTicks": "444", "PowerUps": {"SpawnInterval": {"StdDev": "2.5"}}})
 
 print(f"spawn cells: P map {S_P} (weights {w}), M map {spawn_cells(M)}, Q map {spawn_cells(Q)}")
-print(f"O cages {cages(O)} -> animals {a_tl}, {a_br}; Q cages {cages(Q)} -> animal {qa}")
+print(f"OPEN cages {cages(OPEN)} -> animals {a_tl}, {a_br}; Q cages {cages(Q)} -> animal {qa}")
