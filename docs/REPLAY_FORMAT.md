@@ -74,6 +74,22 @@ zookeeper), and must not fail when an optional key is missing.
 The number of animals and the map size are the same on every line; the number of zookeepers
 grows during a game.
 
+## Real-engine replays
+
+`src/zsa0/viewer/record_engine.py` builds replays (`"source": "engine"`) from the full log that the
+real engine writes with `scripts/engine_match.py --full-logs`. They carry what the engine sends to
+the bots: per tick the `cells`, per animal `x`, `y`, `spawn_x`, `spawn_y`, `score`, `captured`,
+`distance`, `viable`, `held` and `active`, and per zookeeper `x` and `y`. They have no streaks,
+queues, directions, zookeeper targets or timers. Animals are in seat (registration) order, matched
+to the log by their tokens. An extra header object, `engine`, holds the run and game, each seat's
+spec, token, final score, captures and placement, the zookeepers' names and the engine's animal
+order.
+
+The engine logs a state at the start of each tick, so its line for tick T is the replay's tick
+T − 1. It never logs the state after its final tick. The replay's last line is marked
+`"result_frame": true`: its scores and capture counts are the engine's final ranking, and
+everything else repeats the line before.
+
 ## Tools
 
 ```sh
@@ -83,6 +99,10 @@ cargo run --release -p zsbots --bin zs-arena -- run --players builtin:greedy bui
 
 # record a sample game on the C# oracle with simple built-in policies -> runs/replays/<name>.replay.jsonl.gz
 python3 src/zsa0/viewer/record_oracle.py --seed 42
+
+# real-engine games of an engine_match.py run with --full-logs -> <run>/replays/gNNN_seedS.replay.jsonl.gz,
+# <run>/html/gNNN_seedS.html and <run>/html/index.html (a table of the games)
+python3 src/zsa0/viewer/record_engine.py runs/engine/<run>
 
 # turn any replay into one self-contained HTML file and print its path
 python3 src/zsa0/viewer/build.py runs/replays/<name>.replay.jsonl.gz -o runs/replays/<name>.html
