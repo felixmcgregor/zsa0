@@ -8,5 +8,9 @@ description = "Arena binary and runs comparing the search bots with sisterbottin
 zooscape = { path = "../zooscape" }
 zsbots = { path = "../zsbots" }
 zstracker = { path = "../zstracker" }
+zsbot_uct = { path = "../zsbot_uct" }
+zsbot_macro = { path = "../zsbot_macro" }
+zsbot_beam = { path = "../zsbot_beam" }
+zsbot_sister = { path = "../zsbot_sister" }
 serde = { version = "1.0.204", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip"] }

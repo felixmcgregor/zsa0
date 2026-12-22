@@ -1,0 +1,51 @@
+[package]
+name = "zsbot_az"
+version = "0.1.0"
+edition = "2021"
+description = "AlphaZero-style bot for the exact Zooscape simulator: features, network inference, PUCT search, self-play data"
+
+[lib]
+name = "zsbot_az"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zs-az-selfplay"
+path = "src/bin/zs-az-selfplay.rs"
+
+[[bin]]
+name = "zs-az-arena"
+path = "src/bin/zs-az-arena.rs"
+
+[[bin]]
+name = "zs-az-bot"
+path = "src/bin/zs-az-bot.rs"
+
+[[bin]]
+name = "zs-az-tool"
+path = "src/bin/zs-az-tool.rs"
+
+[dependencies]
+zooscape = { path = "../zooscape" }
+zsbots = { path = "../zsbots" }
+zstracker = { path = "../zstracker" }
+serde = { version = "1.0.204", features = ["derive"] }
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+# SGEMM for the network's convolutions (im2col + GEMM) and dense layers: pure Rust, packs and
+# dispatches to AVX2/FMA kernels at run time, no threads of its own (inference is one thread
+# per game/bot). Measured against the alternatives in the crate docs (`net` module).
+matrixmultiply = "0.3.8"
+# gzip for training shards (pure-Rust miniz backend); Python reads them with its stdlib gzip.
+flate2 = "1"
+# Optional extra bots for teacher mode, opponent mixtures and the arena binary. Off by default
+# so that a broken build of a crate under construction cannot break this one.
+zsbot_sister = { path = "../zsbot_sister", optional = true }
+zsbot_uct = { path = "../zsbot_uct", optional = true }
+zsbot_macro = { path = "../zsbot_macro", optional = true }
+zsbot_beam = { path = "../zsbot_beam", optional = true }
+
+[features]
+default = []
+sister = ["dep:zsbot_sister"]
+uct = ["dep:zsbot_uct"]
+macro = ["dep:zsbot_macro"]
+beam = ["dep:zsbot_beam"]
