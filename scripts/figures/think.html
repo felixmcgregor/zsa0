@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How the bots think</title>
+<meta name="claude:search" content="An illustrated explainer of how five game bots choose their moves in a maze game: a rule-based bot, two tree searches, a beam search and an AlphaZero-style neural network. The reader steps through one real decision with a slider, compares what each bot would do, and sees what the network looks at, how it was trained and how long a move takes on a CPU. Green hedge maze look, with charts.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--field:light-dark(#0f4430,#0b2a1e);--onfield:#f4faf5;--softfield:#bfd8c8;
+--bg:light-dark(#ffffff,#0f1713);--tint:light-dark(#e9f2ea,#16231c);--ink:light-dark(#14231b,#e8f0ea);--soft:light-dark(#50635a,#a3b5aa);
+--rule:light-dark(#cfdcd2,#2c3d33);--hedge:light-dark(#2b7350,#2f7d58);--path:light-dark(#eef4ec,#13241b);--crumb:light-dark(#8aa595,#6d8a7a);
+--hot:light-dark(#d93a17,#ff7a52);--keeper:light-dark(#1f4fc4,#86aaff);--star:light-dark(#b3127e,#ff7ccb);--quiet:light-dark(#8ba296,#587062)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,5vw,68px) max(16px,calc((100vw - 1120px)/2))}
+.tint{background:var(--tint)}
+h1,h2,h3{line-height:1.08;margin:0;font-weight:800;text-wrap:balance}
+h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(26px,3.6vw,36px);margin-bottom:14px}h3{font-size:19px;line-height:1.25;margin:0 0 6px}
+p{margin:0 0 14px;max-width:66ch}
+.big{font-size:20px;line-height:1.5}
+.soft{color:var(--soft)}small,.note{font-size:15px;color:var(--soft)}
+a{color:inherit}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px max(16px,calc((100vw - 1120px)/2));background:var(--bg);border-bottom:1px solid var(--rule)}
+nav a{flex:none;padding:10px 12px;font-size:15px;font-weight:600;text-decoration:none;border-radius:6px}nav a:hover{background:var(--tint)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+.hero{background:var(--field);color:var(--onfield);padding-block:clamp(24px,3.4vw,44px)}
+.hero p{color:var(--softfield)}.hero .big{color:var(--onfield)}
+.two{display:grid;gap:28px clamp(28px,4vw,56px)}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hero .two{grid-template-columns:minmax(0,5fr) minmax(0,8fr);align-items:center}}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 14px;border:1.5px solid currentColor;border-radius:8px;background:none;font-weight:600;font-size:16px;cursor:pointer}
+button[aria-pressed=true]{background:var(--onfield);color:#0f4430;border-color:var(--onfield)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.board{display:block;width:100%;border-radius:10px;background:var(--path)}
+.panel{margin-top:14px}
+.panel label{display:block;font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:#ff7a52;margin:0}
+.say{min-height:3.1em;margin:6px 0 10px;font-size:18px;color:var(--onfield)!important}
+.moves{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:5px 12px;align-items:center;font-size:15px}
+.moves b{font-weight:600}.bar{height:14px;border-radius:3px;background:#ff7a52;min-width:2px}.track{background:rgb(255 255 255/.13);border-radius:3px}
+.num{font-variant-numeric:tabular-nums;text-align:end}
+ul,ol{margin:0 0 14px;padding-inline-start:1.2em;max-width:66ch}li{margin-bottom:7px}
+.three{display:grid;gap:26px clamp(24px,3vw,44px)}
+@media(min-width:760px){.three{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.three p{margin-bottom:0}
+figure{margin:0}figcaption{font-size:15px;color:var(--soft);margin-top:8px;max-width:70ch}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:start;padding:9px 12px 9px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:15px;color:var(--soft);font-weight:600}td.num,th.num{text-align:end}
+.scroll{overflow-x:auto}
+.turn{display:flex;gap:2px;margin:10px 0 6px;font-size:15px;font-weight:600}
+.turn div{padding:12px 10px;color:#fff;background:var(--hedge);white-space:nowrap;overflow:hidden}
+.turn div:first-child{border-radius:6px 0 0 6px}.turn div:last-child{border-radius:0 6px 6px 0;background:var(--quiet)}
+#speed td:nth-child(2){width:44%}.meter{display:grid;grid-template-columns:minmax(40px,1fr) 4.2em;gap:10px;align-items:center}.meter i{display:block;height:12px;border-radius:0 3px 3px 0;background:var(--hot);min-width:2px}
+.steps{display:grid;gap:18px clamp(20px,3vw,36px)}
+@media(min-width:760px){.steps{grid-template-columns:repeat(var(--n,4),minmax(0,1fr))}}
+.steps>div{border-top:4px solid var(--hedge);padding-top:10px}.steps p{font-size:16px;margin:0}
+.bots{list-style:none;padding:0;margin:0;max-width:none}
+.bots button{display:block;width:100%;text-align:start;border:0;border-radius:0;border-bottom:1px solid var(--rule);padding:12px;font-weight:400;font-size:16px;line-height:1.45}
+.bots li{margin:0}.bots b{display:block;font-size:17px;font-weight:800}
+.bots button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 2px var(--hot);border-radius:8px;border-color:transparent}
+.layers{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 12px}
+.layers div{font-size:14px;line-height:1.25}.layers svg{display:block;width:100%;background:var(--path);border-radius:5px;margin-bottom:5px}
+.reach{display:grid;grid-template-columns:8.2em minmax(0,1fr);gap:8px 12px;align-items:center;font-size:16px}
+.reach i{display:flex;align-items:center;justify-content:flex-end;height:26px;background:var(--hedge);color:#fff;font-style:normal;font-size:14px;font-weight:600;padding-inline:8px;border-radius:0 4px 4px 0;white-space:nowrap}
+.reach .none{background:none;color:var(--soft);justify-content:flex-start;padding:0}
+.grid3{display:grid;grid-template-columns:minmax(7.5em,1.2fr) repeat(3,minmax(0,1fr));gap:8px 14px;align-items:center;font-size:15px}
+.grid3 .h{color:var(--soft);font-weight:600;align-self:end;line-height:1.25}
+.grid3 span{display:grid;grid-template-columns:minmax(0,1fr) 3.4em;gap:6px;align-items:center}.grid3 i{height:12px;background:var(--hedge);border-radius:0 3px 3px 0;min-width:2px}.grid3 .top i{background:var(--hot)}
+@media(max-width:600px){table{font-size:14px}.grid3{font-size:13px;gap:8px 8px}.grid3 span{grid-template-columns:1fr;gap:2px}.grid3 .num{text-align:start}.reach{grid-template-columns:6.6em minmax(0,1fr);font-size:15px}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--soft)}.stack td:first-child{font-weight:800;padding-inline-start:0}.stack td:first-child::before{content:none}}
+@media(min-width:900px){.stack td:first-child{white-space:nowrap}}
+svg text{font-family:Overpass,"Segoe UI",system-ui,sans-serif}
+.chart{display:block;width:100%;height:300px;overflow:visible}
+details{margin-top:10px;font-size:15px}summary{cursor:pointer;font-weight:600;padding:8px 0}
+footer{font-size:15px;color:var(--soft)}
+</style>
+</head>
+<body>
+
+<header class="band hero"><div class="two">
+  <div>
+    <h1>How the bots think</h1>
+    <p class="big" style="margin-top:16px">In a test game, AlphaZero ran straight into a zookeeper, on purpose.</p>
+    <p>Being caught costs 10 % of your score, but it also sends you home. Home was 11 steps from a Scavenger, the most valuable item in the game. Its first instinct was to run away. Thinking ahead changed its mind.</p>
+    <p>Move the slider to let it think longer. Each dot is the end of one imagined future.</p>
+    <div class="row" id="tabs" role="group" aria-label="Choose a moment"></div>
+  </div>
+  <div>
+    <svg class="board" id="hero" role="img" aria-label="Part of the maze, with AlphaZero, a zookeeper beside it, its home and a Scavenger near the home"></svg>
+    <div class="panel">
+      <label for="tries">Imagined futures: <span id="count">0</span></label>
+      <input type="range" id="tries" min="0" max="14" step="1" value="0">
+      <p class="say" id="say" aria-live="polite"></p>
+      <div class="moves" id="moves"></div>
+      <div class="row" style="margin-top:14px"><button id="play">Play what happened next</button></div>
+    </div>
+  </div>
+</div></header>
+
+<nav aria-label="Sections">
+  <a href="#cpu">200 ms on a CPU</a><a href="#questions">Two questions</a><a href="#five">Five bots, one moment</a><a href="#network">The network</a><a href="#search">The search</a><a href="#training">Training</a><a href="#learned">What it learned</a><a href="#limits">Weak spots</a>
+</nav>
+
+<section class="band"><div class="three">
+  <div><h3>Does it fit in 200 ms without a GPU?</h3><p>Yes. In all its matches, AlphaZero played on a single CPU core. It thinks for 140 ms and imagines about 650 futures in that time.</p></div>
+  <div><h3>What do the bots evaluate?</h3><p>The points a plan scores, plus a guess at what the position is worth after it. In most bots a person wrote that guess. AlphaZero learned it.</p></div>
+  <div><h3>What makes AlphaZero strong?</h3><p>First what it learned, then thinking ahead. On instinct alone it already beats sisterbottina, the rule-based bot from the competition, by 77,000 points per game. With 300 futures per move it is 141,000 ahead.</p></div>
+</div></section>
+
+<section class="band tint" id="cpu">
+  <h2>It fits in 200 ms on one CPU core</h2>
+  <div class="two">
+    <div>
+      <p>The GPU was only used for training. During a game, the bot runs on one core of the laptop's processor, an Intel i7-9750H from 2019. One turn looks like this:</p>
+      <div class="turn" role="img" aria-label="Of 200 milliseconds, 140 are for thinking, 10 are a safety margin and 50 are left for sending the move">
+        <div style="flex:140">140 ms thinking</div><div style="flex:60">60 ms spare</div></div>
+      <p class="note">The spare time covers sending the move and any hiccup. In 16 games on the real engine, 30 of its 7,799 moves (0.4 %) missed their tick, all but two of them in the first 20 ticks.</p>
+      <ul>
+        <li><b>One look by the network takes 0.12 ms.</b> That covers all four animals.</li>
+        <li><b>One imagined future takes 0.2 ms.</b> It needs one look, plus playing the game forward and preparing the network's input.</li>
+        <li><b>A GPU would make a move slower.</b> One look takes 0.56 ms there, because sending four small positions to the GPU costs more than calculating them. It only wins when it gets dozens of positions or more at once, as in training.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="scroll"><table><caption class="note" style="text-align:start;padding-bottom:6px">How much thinking helps: the same 64 simulator games against three sisterbottinas</caption>
+        <thead><tr><th>Futures per move</th><th>Time per move</th><th class="num">Points ahead</th></tr></thead><tbody id="speed"></tbody></table></div>
+      <p class="note" style="margin-top:10px">Points ahead of the average of the three sisterbottinas, per game. The ± is a 95 % interval. A single step between two rows could be luck, but the whole rise from none to 300 is not: 64,000 points, ± 34,000. The bars show the share of the 200 ms turn.</p>
+    </div>
+  </div>
+  <h3 style="margin-top:14px">What if the computer were slower?</h3>
+  <p>The search watches the clock, so a slow computer makes it think less, not later. A processor ten times slower would still manage about 64 futures, which was enough for a lead of 125,000 points. I couldn't find out which hardware the competition used.</p>
+  <p>A much bigger network would cost futures. One with 8 times as many calculations would leave about 170 per move, and one with 44 times as many only about 35, estimated from their speed. It doesn't seem to need one yet: a network of twice the size, trained on the same games, forecast no better.</p>
+</section>
+
+<section class="band" id="questions">
+  <h2>Five bots, and the two questions they answer</h2>
+  <div class="steps" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:20px 24px;margin:20px 0 34px">
+    <div><h3>sisterbottina</h3><p>Follows rules. The bot from the real competition: it takes the cheapest path to food.</p></div>
+    <div><h3>UCT</h3><p>Tries single moves, thousands of times, and spends more tries on the ones that go well.</p></div>
+    <div><h3>Macro MCTS</h3><p>Does the same with whole errands, such as "fetch that Scavenger".</p></div>
+    <div><h3>Beam search</h3><p>Grows hundreds of move sequences side by side and keeps only the best at every step.</p></div>
+    <div><h3>AlphaZero</h3><p>A small bot built like DeepMind's program: a search guided by a network that learned from games.</p></div>
+  </div>
+  <p class="big">What happens if I do this? And how good is the place I end up in?</p>
+  <div class="two">
+    <div>
+      <h3>1. What happens?</h3>
+      <p>The search bots carry an exact copy of the game. They play many short futures forward in it, together thousands of ticks per move. sisterbottina only compares paths on the current map.</p>
+      <div class="reach" id="reach" aria-label="How many ticks ahead each bot plays"></div>
+      <p class="note" style="margin-top:10px">How many ticks ahead one future goes. For AlphaZero it is the average. Its deepest futures usually pass 20.</p>
+    </div>
+    <div>
+      <h3>2. How good is that place?</h3>
+      <p>A game lasts 2,000 ticks, so every search bot stops looking long before the end. It then adds a guess for everything that comes after:</p>
+      <p class="big"><b>value of a plan = points it scores + what the end position is worth</b></p>
+      <p>Points are easy: a pellet is worth 64, or 256 with a full streak. The guess is the hard part, and it is where the bots really differ.</p>
+    </div>
+  </div>
+  <h3 style="margin-top:22px">What each bot thinks things are worth, in points</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>At the end of a plan</th><th>UCT</th><th>Macro MCTS</th><th>Beam search</th><th>AlphaZero, learned</th></tr></thead><tbody>
+    <tr><td>Holding a Scavenger</td><td>90 % of what it would score at the best spot, less if that is far away</td><td>45,000</td><td>85 % of what it would score at the best spot nearby, less if that is far away</td><td><b>about 57,000</b></td></tr>
+    <tr><td>A full streak</td><td>360</td><td>400</td><td>365</td><td><b>about 460</b></td></tr>
+    <tr><td>Holding a cloak</td><td>800 + 0.5 % of the score</td><td>1 % of the score</td><td>300</td><td><b>about 200</b></td></tr>
+    <tr><td>Holding moose juice</td><td>1,500</td><td>1,500</td><td>1,000</td><td><b>about 200</b></td></tr>
+    <tr><td>Being caught</td><td>costs 10 % of the score plus 1,500</td><td>costs 10 % of the score, and it avoids it for 6 ticks if it can</td><td>costs 15 % of the score plus 4,000</td><td>costs 10 % of the score, then whatever the new place is worth</td></tr>
+    <tr><td>Food nearby</td><td>15 per pellet, minus 120 per step to the nearest</td><td>nothing</td><td>pellets within 6 steps, the closer the better</td><td>learned from the pictures and numbers below</td></tr>
+  </tbody></table></div>
+  <p class="note" style="margin-top:10px">Nobody typed any prices into AlphaZero. I measured its own by telling the network "you are holding a Scavenger" in 25,000 positions where it wasn't, and reading how much its forecast rose. It landed in the same range as the hand-written prices for Scavengers and streaks, and gives cloaks and moose juice almost no value. It did start by copying games of beam search, so some of the agreement may come from there. These are rough numbers. sisterbottina is missing because it only compares paths.</p>
+</section>
+
+<section class="band tint" id="five">
+  <h2>Five bots, one moment</h2>
+  <p>I gave every bot the same position from the top of this page. Four of the five discover that being caught pays. Choose a bot to see its plan.</p>
+  <div class="two" style="align-items:start">
+    <div><svg class="board" id="plans" role="img" aria-label="The plan of the chosen bot, drawn on the maze"></svg></div>
+    <ul class="bots" id="bots"></ul>
+  </div>
+</section>
+
+<section class="band" id="network">
+  <h2>Inside AlphaZero's network</h2>
+  <p>The network is a function with 48,029 adjustable numbers. A position goes in, and three answers come out. It is tiny: about 1.7 million small calculations per animal, where a chess network needs billions.</p>
+  <h3 style="margin-top:20px">What goes in: 15 pictures</h3>
+  <p>Each picture shows the 11×11 cells around the animal, always in the middle. These are the real ones from the moment above. A stronger colour means closer or sooner.</p>
+  <div class="layers" id="layers"></div>
+  <h3 style="margin-top:26px">And 210 numbers, for everything the pictures can't show</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>About</th><th class="num">Numbers</th><th>For example, at this moment</th></tr></thead><tbody>
+    <tr><td>Each direction</td><td class="num">56</td><td>Going right: a pellet 2 steps away, and I would stand next to a zookeeper</td></tr>
+    <tr><td>Zookeepers</td><td class="num">56</td><td>The nearest is 2 steps away and chasing me</td></tr>
+    <tr><td>Other animals</td><td class="num">54</td><td>Their score, distance, streak and items</td></tr>
+    <tr><td>Itself</td><td class="num">23</td><td>Full streak, no item</td></tr>
+    <tr><td>Power-ups</td><td class="num">15</td><td>A Scavenger 32 steps away, with someone else much closer</td></tr>
+    <tr><td>The game</td><td class="num">6</td><td>Tick 276 of 2,000</td></tr>
+  </tbody></table></div>
+  <h3 style="margin-top:26px">What comes out: three answers</h3>
+  <div class="three" id="answers"></div>
+  <p class="note" id="helpers" style="margin-top:14px"></p>
+  <p style="margin-top:20px">In between, small filters slide over the pictures and react to patterns in neighbouring cells. A last layer of 128 units combines what they found with the 210 numbers. Nobody chose which patterns matter. Training did.</p>
+  <p>Why was its instinct wrong here? The network saw a Scavenger 32 steps away, and another animal only 20 steps from it. It isn't told where its own home is, so it couldn't know that being caught is a shortcut: from home it is only 11 steps. The search found that out by playing it.</p>
+</section>
+
+<section class="band tint" id="search">
+  <h2>How the search corrects the instinct</h2>
+  <div class="steps" style="--n:4">
+    <div><h3>Choose a move</h3><p>Take the move with the best mix of three things: how well it has done so far, how much the network likes it, and how rarely it was tried.</p></div>
+    <div><h3>Play it in the copy</h3><p>Move all four animals one tick forward. The other three choose their moves the same way, each for itself. Repeat until the plan gets one step further than it has ever been.</p></div>
+    <div><h3>Ask the network</h3><p>Look at that new position once. How many points are still to come, and which moves should be tried next from there?</p></div>
+    <div><h3>Update the plan</h3><p>Add the points really scored on the way, and report the total back to every move that led there. Then start again.</p></div>
+  </div>
+  <p style="margin-top:24px">After 140 ms, the bot plays the move it tried most often. Good moves collect tries quickly, so the count is a safer signal than one lucky result.</p>
+  <figure><svg class="chart" id="shift" role="img" aria-label="Share of tries that go right, into the zookeeper: 18 percent at first, 38 percent after 8 tries, 92 percent after 64 and 99 percent after 650"></svg>
+  <figcaption>The moment from the top of the page. The network gave "right" 18 %. Eight tries were enough to find the trick, and from then on every new try went there.</figcaption></figure>
+  <p style="margin-top:20px">Most of the time the search changes nothing. In 96 % of moves it ends up with the network's first choice. The value lies in the other 4 %.</p>
+</section>
+
+<section class="band" id="training">
+  <h2>It learned by playing itself for three hours</h2>
+  <div class="two">
+    <div>
+      <ol>
+        <li><b>Imitate.</b> The network first copied beam search from 134 recorded games.</li>
+        <li><b>Play.</b> Copies of the network played each other, using the search above with only 16 or 64 futures per move. One seat in ten went to a sisterbottina, for variety.</li>
+        <li><b>Learn.</b> The network was adjusted towards three things: the moves the search preferred, the place each animal finished in, and the points it went on to score.</li>
+        <li><b>Repeat.</b> The better network plays better games, which make better lessons. This ran 17 times, over 3,488 games.</li>
+      </ol>
+      <p>That is the central idea of AlphaZero. The search is always a bit smarter than the network, so the network can keep learning from it.</p>
+      <p>Here the GPU did help: training ran 6.5 times faster than on the CPU, and playing the games 1.6 times faster.</p>
+    </div>
+    <figure><svg class="chart" id="curve" role="img" aria-label="Points ahead of three sisterbottinas by round of training: minus 15,000 at the start and plus 80,000 after 17 rounds"></svg>
+    <figcaption>Points per game ahead of three sisterbottinas, for the network alone, without search. 200 simulator games per dot, and the shaded area is the 95 % interval. The last dot is the network from the table above. These are other maps, so its lead differs a little.</figcaption>
+    <details><summary>Show the numbers</summary><div class="scroll"><table id="curvetable"></table></div></details></figure>
+  </div>
+</section>
+
+<section class="band tint" id="learned">
+  <h2>What it learned to look at</h2>
+  <p>To find out, I scrambled one kind of information at a time and counted how often the network's answer changed. The longest bar in each column is highlighted.</p>
+  <div class="grid3" id="scramble"></div>
+  <ul style="margin-top:22px">
+    <li><b>Moves are about food.</b> Without the pellets around it, it changes its move in 35 % of positions.</li>
+    <li><b>Its place is about the scoreboard.</b> Who is ahead matters far more than anything on the map.</li>
+    <li><b>Points still to come are about power-ups and time.</b></li>
+  </ul>
+  <div class="two" style="margin-top:28px">
+    <figure><svg class="chart" id="honest" role="img" aria-label="Predicted chance of winning against how often it really won. The dots lie close to the diagonal."></svg>
+    <figcaption>Each dot groups positions with a similar forecast. On the diagonal, the forecast is exactly right. The lines are 95 % intervals over 176 games.</figcaption></figure>
+    <div>
+      <h3>It knows how sure it can be</h3>
+      <p>In games against copies of itself, its forecasts are honest. When it says it has a 26 % chance to win, it wins 25 % of the time. When it says 97 %, it wins 97 %. These games were not used in training.</p>
+      <h3>But it can't see the future</h3>
+      <p>In the first 200 ticks of those games it names the right final place 25 % of the time, no better than guessing among four. It never does clearly better than simply reading the scoreboard. The four players are about equally good, and a lot probably depends on where the next Scavenger lands.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="limits">
+  <h2>Where it is weak, and how sure this is</h2>
+  <div class="three">
+    <div><h3>It loses the race for Scavengers</h3><p>In games with beam search, UCT and sisterbottina it used only 16 % of the Scavengers, where a fair share would be 25 %. Beam search and UCT wait where they would probably be closest to the next one. AlphaZero gets similar hints as numbers but hasn't learned to use them well.</p></div>
+    <div><h3>It imagines only one kind of luck</h3><p id="luck">No bot can know where the next Scavenger will appear. For each move, AlphaZero makes up one course of luck and uses it in all its futures. I tried giving every future its own luck, but over 64 games it made no clear difference: 14,000 points better, ± 40,000.</p></div>
+    <div><h3>The numbers are from one training run</h3><p>A second run could turn out stronger or weaker. On the real engine it played 16 games against three sisterbottinas, won 13 and finished 131,000 points ahead (76,000 to 187,000). When beam search, UCT and AlphaZero met in the same games, they were too close to rank.</p></div>
+  </div>
+  <p style="margin-top:24px">I picked the zookeeper moment because it explains a lot, not because it is typical. In the ten games I recorded for this page, AlphaZero was caught three times. Every time the search had planned it. Twice it paid off. The third time the Scavenger was 25 steps away, and 25 steps from home too, so being caught gained nothing and cost 19,800 points.</p>
+</section>
+
+<footer class="band tint">
+  <p>Times were measured on an otherwise idle laptop. With every core busy, a future takes about three times as long, and the bot simply imagines fewer. The moments come from simulator games against three sisterbottinas, and every bot was given the exact game state. In real matches, a bot has to work out the hidden parts from what the server sends.</p>
+  <p>All results, with their uncertainty and data: <b>REPORT.md</b> and <b>RESULTS.md</b> in the repository. The rules of each bot in detail: <b>docs/BOTS.md</b>.</p>
+</footer>
+
+<script>
+{
+const D = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const SIZE = 51, MOVES = ['up', 'down', 'left', 'right', 'use item'], STEP = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+const k = n => Math.round(n).toLocaleString('en-US');
+const mod = (a, n) => ((a % n) + n) % n;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---- the maze ---- */
+// Which part of the map to show; the map wraps round, so a window may cross its edge.
+function view(name, m, svg) {
+  const narrow = svg.clientWidth < 560, me = m.animals[m.me];
+  if (name === 'caught') return narrow ? {x: -3, y: 1, w: 28, h: 16} : {x: -5, y: 0, w: 32, h: 18};
+  const w = narrow ? 23 : 32, h = narrow ? 15 : 18;
+  return {x: me.x - (w >> 1), y: Math.min(Math.max(me.y - (h >> 1), 0), SIZE - h), w, h};
+}
+const dot = (x, y) => `M${x} ${y}h0`;
+function animal(x, y, fill, big) {
+  const s = big ? 1.25 : 1;
+  return `<g transform="translate(${x + .5} ${y + .5}) scale(${s})" fill="${fill}"><path d="M-.44-.5-.36.1.36.1.44-.5.12-.3-.12-.3z"/><circle r=".4" cy=".06"/><g fill="var(--path)"><circle cx="-.15" cy=".02" r=".07"/><circle cx=".15" cy=".02" r=".07"/></g></g>`;
+}
+const keeper = (x, y) => `<g transform="translate(${x + .5} ${y + .5})" fill="var(--keeper)"><circle r=".36" cy=".12"/><path d="M-.52-.1h1.04v.12h-1.04zM-.3-.46h.6v.4h-.6z"/><g fill="var(--path)"><circle cx="-.13" cy=".16" r=".07"/><circle cx=".13" cy=".16" r=".07"/></g></g>`;
+const star = (x, y) => `<path transform="translate(${x + .5} ${y + .5}) scale(.78)" fill="var(--star)" d="M0-.8.22-.26.8-.24.34.12.5.68 0 .35-.5.68-.34.12-.8-.24-.22-.26z"/>`;
+
+function maze(svg, name, m, draw, frame) {
+  const v = view(name, m, svg), unit = svg.clientWidth / v.w || 20;
+  svg.setAttribute('viewBox', `0 0 ${v.w} ${v.h}`);
+  const at = (x, y) => [mod(x - v.x, SIZE), y - v.y];
+  const inside = ([x, y]) => x < v.w && y >= 0 && y < v.h;
+  const cells = m.cells.map(r => [...r]);
+  if (frame !== undefined) for (let i = 0; i <= frame; i++) for (const [x, y, c] of m.frames[i].changed) cells[y][x] = '' + c;
+  let walls = '', food = '', things = '';
+  for (let y = 0; y < v.h; y++) for (let x = 0; x < v.w; x++) {
+    const c = cells[y + v.y]?.[mod(x + v.x, SIZE)];
+    if (c === '1') walls += `M${x} ${y}h1v1h-1z`;
+    else if (c === '2') food += dot(x + .5, y + .5);
+    else if (c === '5') food += dot(x + .38, y + .5) + dot(x + .62, y + .5) + dot(x + .5, y + .36) + dot(x + .5, y + .64);
+    else if (c === '7') things += star(x, y);
+    else if (c === '6' || c === '8') things += `<circle cx="${x + .5}" cy="${y + .5}" r=".3" fill="none" stroke="var(--star)" stroke-width=".12"/>`;
+  }
+  const now = frame !== undefined ? m.frames[frame] : {animals: m.animals.map(a => [a.x, a.y]), zookeepers: m.zookeepers.map(z => [z.x, z.y])};
+  const font = Math.max(.75, 14 / unit);
+  const label = (x, y, text, fill = 'var(--ink)', anchor = 'middle') => `<text x="${x}" y="${y}" font-size="${font}" font-weight="800" text-anchor="${anchor}" fill="${fill}" stroke="var(--path)" stroke-width="${font * .28}" paint-order="stroke" stroke-linejoin="round">${text}</text>`;
+  const [hx, hy] = at(...m.home);
+  let out = `<path d="${walls}" fill="var(--hedge)" stroke="var(--hedge)" stroke-width=".06"/><path d="${food}" stroke="var(--crumb)" stroke-width=".22" stroke-linecap="round"/>`;
+  if (inside([hx, hy])) out += `<rect x="${hx - .35}" y="${hy - .35}" width="1.7" height="1.7" rx=".3" fill="none" stroke="var(--hot)" stroke-width=".16"/>`;
+  out += things + (draw ? draw({at, inside, label, font}) : '');
+  now.animals.forEach((a, i) => { const p = at(...a); if (i !== m.me && inside(p)) out += animal(...p, 'var(--quiet)'); });
+  now.zookeepers.forEach(z => { const p = at(...z); if (inside(p)) out += keeper(...p); });
+  const [ax, ay] = at(...now.animals[m.me]);
+  out += animal(ax, ay, 'var(--hot)', true);
+  if (name === 'caught') {
+    out += label(hx + .5, hy + 1.35 + font, 'home', 'var(--hot)');
+    const s = at(49, 5);
+    if (cells[5][49] === '7') { const tight = s[0] * unit < 36; out += label(tight ? .3 : s[0] + .5, s[1] - .55, 'Scavenger', 'var(--star)', tight ? 'start' : 'middle'); }
+    if (frame === undefined) { const z = at(21, 10), tight = v.w - z[0] < 6; out += label(tight ? v.w - .3 : z[0] + 1.3, z[1] - 1.5, 'zookeepers', 'var(--keeper)', tight ? 'end' : 'middle'); }
+  }
+  svg.innerHTML = out;
+}
+// A plan as a line; a jump (being caught) is dashed.
+function plan(path, {at, inside, label}) {
+  let solid = '', jump = '', prev = null, note = '';
+  for (const p of path.map(p => at(...p))) {
+    const [x, y] = [p[0] + .5, p[1] + .5];
+    if (prev && Math.abs(prev[0] - x) + Math.abs(prev[1] - y) > 1.5) {
+      if (inside(p)) { jump = `M${prev}Q${(prev[0] + x) / 2} ${Math.min(prev[1], y) - 1.5} ${x} ${y}`; note = label((prev[0] + x) / 2, (prev[1] + y) / 2 - .6, 'caught, sent home', 'var(--hot)'); }
+      solid += `M${x} ${y}`;
+    } else solid += (prev ? 'L' : 'M') + `${x} ${y}`;
+    prev = [x, y];
+  }
+  return `<g fill="none" stroke="var(--hot)" stroke-linecap="round" stroke-linejoin="round" stroke-width=".32"><path d="${solid}"/><path d="${jump}" stroke-dasharray=".1 .6" stroke-width=".22"/></g>${note}`;
+}
+
+/* ---- the slider at the top ---- */
+const TABS = [['caught', 'Caught on purpose'], ['junction', 'An ordinary junction'], ['escape', 'A real escape']];
+let moment = 'caught', playing = null;
+const tries = () => +$('tries').value ? D.moments[moment].alphazero.search[+$('tries').value - 1] : null;
+
+function sentence(m, s) {
+  const az = m.alphazero, top = v => v.indexOf(Math.max(...v));
+  if (!s) { const i = top(az.moves); return `First instinct: ${MOVES[i]}, with ${Math.round(100 * az.moves[i])} %.`; }
+  const i = top(s.visits), j = s.worth.map((w, n) => [w, n]).filter(([w, n]) => w !== null && n !== i).sort((a, b) => b[0] - a[0])[0];
+  if (s.tries === 1) return `One future imagined: ${MOVES[i]}, the favourite.`;
+  if (!j) return `All ${s.tries} futures start with ${MOVES[i]}.`;
+  const gap = s.worth[i] - j[0];
+  if (Math.abs(gap) < 400) return `${s.visits[i]} of ${s.tries} futures start with ${MOVES[i]}. The best two moves are worth almost the same.`;
+  return `${s.visits[i]} of ${s.tries} futures start with ${MOVES[i]}. It looks ${k(Math.abs(gap))} points ${gap > 0 ? 'better' : 'worse'} than ${MOVES[j[1]]}.`;
+}
+function hero() {
+  const m = D.moments[moment], az = m.alphazero, s = tries();
+  const share = s ? s.visits.map(v => v / s.tries) : az.moves;
+  $('count').textContent = s ? s.tries : 0;
+  $('tries').setAttribute('aria-valuetext', `${s ? s.tries : 0} futures`);
+  $('say').textContent = sentence(m, s);
+  $('moves').innerHTML = `<span>Move</span><span class="num">Instinct</span><span>${s ? 'Futures that start with it' : ''}</span><span class="num">Worth</span>` + MOVES.map((n, i) => az.legal[i]
+    ? `<b>${n}</b><span class="num">${Math.round(100 * az.moves[i])} %</span><div class="track"><div class="bar" style="width:${100 * share[i]}%"></div></div><span class="num">${s && s.worth[i] !== null ? k(s.worth[i]) : '–'}</span>` : '').join('');
+  maze($('hero'), moment, m, ({at, inside}) => {
+    let ends = '';
+    if (s) az.ends.slice(0, s.tries).forEach((e, n) => { const p = at(e[0], e[1]); if (inside(p)) ends += dot((p[0] + .22 + .56 * mod(n * .618, 1)).toFixed(2), (p[1] + .22 + .56 * mod(n * .414, 1)).toFixed(2)); });
+    const [x, y] = at(m.animals[m.me].x, m.animals[m.me].y);
+    let arrows = '';
+    share.forEach((p, i) => { if (i < 4 && p > .02) { const [dx, dy] = STEP[i], l = 1 + 1.6 * p, w = .16 + .34 * p, a = [x + .5 + dx * .7, y + .5 + dy * .7], b = [a[0] + dx * l, a[1] + dy * l];
+      arrows += `<path d="M${a}L${b}" stroke-width="${w}"/><path d="M${b[0] - dx * .1 + dy * w * 1.5} ${b[1] - dy * .1 + dx * w * 1.5}L${b[0] + dx * w * 2} ${b[1] + dy * w * 2}L${b[0] - dx * .1 - dy * w * 1.5} ${b[1] - dy * .1 - dx * w * 1.5}z" fill="var(--hot)" stroke="none"/>`; } });
+    return `<path d="${ends}" stroke="var(--hot)" stroke-width=".2" stroke-linecap="round" opacity=".55"/><g stroke="var(--hot)" fill="none">${arrows}</g>`;
+  });
+}
+function stop() { clearInterval(playing); playing = null; $('play').textContent = 'Play what happened next'; }
+$('tabs').innerHTML = TABS.map(([id, text]) => `<button data-id="${id}" aria-pressed="${id === moment}">${text}</button>`).join('');
+$('tabs').onclick = e => {
+  const id = e.target.dataset.id;
+  if (!id) return;
+  stop(); moment = id;
+  for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.id === id);
+  $('play').hidden = !D.moments[id].frames.length;
+  hero();
+};
+$('tries').oninput = () => { stop(); hero(); };
+$('play').onclick = () => {
+  if (playing) { stop(); hero(); return; }
+  const m = D.moments.caught; let i = 0;
+  $('play').textContent = 'Stop';
+  const show = () => {
+    const f = m.frames[i];
+    maze($('hero'), 'caught', m, null, i);
+    $('say').textContent = `Tick ${m.tick + i}: ${k(f.score)} points. ` + (i === 0 ? 'It walks into the zookeeper.' : i < 12 ? 'Caught: 6,773 points gone. It heads for the Scavenger.' : f.held === 2 ? 'It has the Scavenger and carries it to a richer spot.' : f.active ? 'The Scavenger eats everything in reach.' : 'Being caught paid off about eleven times over.');
+    if (++i >= m.frames.length) { clearInterval(playing); playing = 1; $('play').textContent = 'Back to the decision'; }
+  };
+  playing = 1; show(); playing = setInterval(show, still ? 900 : 380);
+};
+
+/* ---- time and strength ---- */
+$('speed').innerHTML = [0, 16, 64, 300].map(n => {
+  const s = D.strength.find(r => r.tries === n), t = D.times.find(r => r.setting === n).median_ms;
+  return `<tr><td>${n || 'none, instinct only'}</td><td><div class="meter"><i style="width:${t / 2}%"></i><span>${t < 10 ? t.toFixed(1) : Math.round(t)} ms</span></div></td><td class="num">${k(s.lead / 1000)}k ± ${k(s.half / 1000)}k</td></tr>`;
+}).join('') + `<tr><td>about 650, as in real games</td><td><div class="meter"><i style="width:70%"></i><span>140 ms</span></div></td><td class="num">not run here</td></tr>`;
+
+/* ---- how far ahead ---- */
+$('reach').innerHTML = [['sisterbottina', 0], ['AlphaZero', 14], ['UCT', 20], ['Beam search', 40], ['Macro MCTS', 80]].map(([n, t]) => `<span>${n}</span>` + (t ? `<i style="width:${t / .8}%">${t}</i>` : '<i class="none">none, it compares paths</i>')).join('');
+
+/* ---- five bots ---- */
+const m0 = D.moments.caught;
+const BOTS = [
+  ['sisterbottina runs away', 'It adds up the cost of paths to nearby pellets, and a zookeeper makes a path expensive. It never plays the game forward, so it can\'t know what being caught leads to.', m0.others.sister.path],
+  ['UCT wants to be caught a moment later', 'Playing 20 ticks ahead is just far enough to see the capture, the trip home and the Scavenger. Its plan is to wait one tick, step left and let the zookeeper catch it there.', m0.others.uct.path],
+  ['Macro MCTS finds the trick and forbids it', 'Its best plan is "go right, fetch the Scavenger, use it". But a last check asks whether it survives the next 6 ticks. Being caught fails that check, so it goes left.', [[20, 11], [19, 11]]],
+  ['Beam search walks straight in', 'Of the hundreds of 40-tick sequences it compared, the best one starts by being caught. It rates it at 58,000 points, and the best one that starts left at 57,000.', m0.others.beam.path.slice(0, 19)],
+  ['AlphaZero walks straight in', 'Its instinct says left with 82 %. The search overrules it: 645 of 650 futures go right. It tried left only five times, so it never saw that left can end in the same trick, as in UCT\'s plan.', m0.alphazero.line.slice(0, 19)],
+];
+let chosen = 4;
+$('bots').innerHTML = BOTS.map(([t, d], i) => `<li><button data-i="${i}" aria-pressed="${i === chosen}"><b>${t}</b>${d}</button></li>`).join('');
+const plans = () => maze($('plans'), 'caught', m0, tools => plan(BOTS[chosen][2], tools));
+$('bots').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  chosen = +b.dataset.i;
+  $('bots').querySelectorAll('button').forEach((q, i) => q.setAttribute('aria-pressed', i === chosen));
+  plans();
+};
+
+/* ---- the network's pictures ---- */
+const LAYERS = {wall: 'Hedges', pellet: 'Pellets', respawn: 'Pellets growing back', power_pellet: 'Power pellets', scavenger: 'Scavengers', cloak: 'Cloaks', bmj: 'Moose juice', zookeeper: 'Zookeepers', chaser: 'Zookeepers chasing me', danger: 'How close a zookeeper is', my_dist: 'How close to me', territory: 'Who gets there first (green: me, blue: another animal)', opp0: 'Best opponent', opp1: 'Second opponent', opp2: 'Third opponent'};
+$('layers').innerHTML = Object.entries(LAYERS).map(([id, name]) => {
+  const v = m0.alphazero.layers[id];
+  const on = v.map((q, i) => q ? `<rect x="${i % 11}" y="${i / 11 | 0}" width="1.03" height="1.03" fill="${q < 0 ? 'var(--keeper)' : 'var(--hedge)'}" opacity="${Math.abs(q).toFixed(2)}"/>` : '').join('');
+  return `<div><svg viewBox="0 0 11 11" aria-hidden="true">${on}<circle cx="5.5" cy="5.5" r=".34" fill="var(--hot)"/></svg>${name}${on ? '' : '<br><span class="soft">none in view</span>'}</div>`;
+}).join('');
+const bars = rows => `<div class="grid3" style="grid-template-columns:auto minmax(0,1fr);margin-top:8px">${rows.map(([n, v]) => `<div>${n}</div><span><i style="width:${100 * v}%"></i><b class="num">${Math.round(100 * v)} %</b></span>`).join('')}</div>`;
+$('answers').innerHTML = [
+  ['Which move?', 'Its instinct. It steers which futures are tried first.', bars([['left', m0.alphazero.moves[2]], ['right', m0.alphazero.moves[3]]])],
+  ['In which place will I finish?', 'The search counts this too, but it weighs little: first instead of last is worth 4,000 points.', bars(['1st', '2nd', '3rd', '4th'].map((n, i) => [n, m0.alphazero.place[i]]))],
+  ['How many points are still to come?', 'Points soon count more than points later. Those 46 ticks away count half, so this is less than the plain total.', `<p style="font-size:34px;font-weight:800;margin-top:8px">${k(m0.alphazero.points)}</p>`],
+].map(([h, p, b]) => `<div><h3>${h}</h3><p class="note">${p}</p>${b}</div>`).join('');
+
+$('helpers').textContent = `Three more forecasts only exist to help it learn: the points it will score in the next 20 ticks (here ${k(m0.alphazero.gain20)}) and 100 ticks (${k(m0.alphazero.gain100)}), all counted in full, and the chance of being caught within 20 (${Math.round(100 * m0.alphazero.caught)} %).`;
+
+/* ---- what it looks at ---- */
+{
+  const cols = ['move', 'place', 'points'], max = cols.map(c => Math.max(...D.network.scramble.map(r => r[c])));
+  $('scramble').innerHTML = ['Scrambled', 'Changes its move', 'Changes its expected place', 'Shifts its points forecast by'].map(h => `<div class="h">${h}</div>`).join('') + D.network.scramble.map(r => `<div>${r.what}</div>` + cols.map((c, i) => `<span class="${r[c] === max[i] ? 'top' : ''}"><i style="width:${100 * r[c] / max[i]}%"></i><b class="num">${i < 2 ? (100 * r[c] < 9.95 ? (100 * r[c]).toFixed(1) : Math.round(100 * r[c])) + ' %' : k(r[c])}</b></span>`).join('')).join('');
+}
+
+/* ---- charts ---- */
+function chart(svg, {x, y, xt, yt, xl, body, left = 58}) {
+  const W = svg.clientWidth, H = svg.clientHeight, X = v => left + (v - x[0]) / (x[1] - x[0]) * (W - left - 18), Y = v => H - 46 - (v - y[0]) / (y[1] - y[0]) * (H - 66);
+  const text = (px, py, t, a = 'middle', c = 'var(--soft)', w = 400) => `<text x="${px}" y="${py}" text-anchor="${a}" font-size="14" font-weight="${w}" fill="${c}">${t}</text>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = yt.map(([v, t]) => `<path d="M${left} ${Y(v)}H${W - 18}" stroke="var(--rule)"/>` + text(left - 8, Y(v) + 5, t, 'end')).join('') + xt.map(([v, t]) => text(X(v), H - 24, t)).join('') + text((left + W - 18) / 2, H - 4, xl) + body({X, Y, text, W, H});
+}
+const line = pts => 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L');
+function charts() {
+  const s = m0.alphazero.search, steps = [[0, m0.alphazero.moves[3]], ...s.map(r => [r.tries, r.visits[3] / r.tries])], pos = steps.map(([, p], i) => [i, p]);
+  chart($('shift'), {x: [0, 14], y: [0, 1], xl: 'Imagined futures', yt: [[0, '0 %'], [.5, '50 %'], [1, '100 %']], xt: steps.map(([n], i) => [i, n]).filter((_, i) => [0, 1, 4, 7, 10, 14].includes(i)),
+    body: ({X, Y, text}) => `<path d="${line(pos.slice(1).map(([i, p]) => [X(i), Y(p)]))}" fill="none" stroke="var(--hot)" stroke-width="2.5"/>` + pos.map(([i, p]) => `<circle cx="${X(i)}" cy="${Y(p)}" r="4.5" fill="${i ? 'var(--hot)' : 'none'}" stroke="var(--hot)" stroke-width="2"><title>${steps[i][0]} futures: ${Math.round(100 * p)} % go right</title></circle>`).join('') + text(X(0) - 4, Y(pos[0][1]) - 12, 'instinct', 'start') + text(X(14), Y(.8), 'Share that go right', 'end', 'var(--ink)', 600)});
+  const L = D.learning;
+  chart($('curve'), {x: [0, 17], y: [-40000, 100000], xl: 'Round of training', yt: [[-40000, '−40k'], [0, '0'], [40000, '+40k'], [80000, '+80k']], xt: [0, 4, 8, 12, 17].map(v => [v, v]),
+    body: ({X, Y, text}) => `<path d="${line([...L.map(r => [X(r[0]), Y(r[3])]), ...[...L].reverse().map(r => [X(r[0]), Y(r[2])])])}Z" fill="var(--hedge)" opacity=".18"/><path d="M${X(0)} ${Y(0)}H${X(17)}" stroke="var(--soft)" stroke-dasharray="5 4"/><path d="${line(L.map(r => [X(r[0]), Y(r[1])]))}" fill="none" stroke="var(--hedge)" stroke-width="2.5"/>` + L.map(r => `<circle cx="${X(r[0])}" cy="${Y(r[1])}" r="4.5" fill="var(--hedge)"><title>Round ${r[0]}: ${k(r[1])} points (${k(r[2])} to ${k(r[3])})</title></circle>`).join('') + text(X(17), Y(0) + 20, 'level with sisterbottina', 'end') + text(X(17), Y(L.at(-1)[1]) - 14, '+80k', 'end', 'var(--ink)', 800) + text(X(0) + 10, Y(L[0][1]) + 20, '−15k', 'start', 'var(--ink)', 800)});
+  chart($('honest'), {x: [0, 1], y: [0, 1], xl: 'Forecast chance of winning', yt: [[0, '0 %'], [.5, '50 %'], [1, '100 %']], xt: [[0, '0 %'], [.25, '25 %'], [.5, '50 %'], [.75, '75 %'], [1, '100 %']],
+    body: ({X, Y, text}) => `<path d="M${X(0)} ${Y(0)}L${X(1)} ${Y(1)}" stroke="var(--soft)" stroke-dasharray="5 4"/>` + D.network.calibration.map(([p, r, lo, hi]) => `<path d="M${X(p)} ${Y(lo)}V${Y(hi)}" stroke="var(--hedge)" stroke-width="2"/><circle cx="${X(p)}" cy="${Y(r)}" r="5" fill="var(--hedge)"><title>Forecast ${Math.round(100 * p)} %, won ${Math.round(100 * r)} %</title></circle>`).join('') + text(X(0) + 10, Y(1) + 18, 'How often it really won', 'start', 'var(--ink)', 600)});
+}
+$('curvetable').innerHTML = '<tr><th>Round</th><th class="num">Points ahead</th><th class="num">95 % interval</th></tr>' + D.learning.map(r => `<tr><td>${r[0]}</td><td class="num">${k(r[1])}</td><td class="num">${k(r[2])} to ${k(r[3])}</td></tr>`).join('');
+
+const resized = new ResizeObserver(() => { if (!playing) hero(); plans(); charts(); });
+resized.observe(document.body);
+document.querySelectorAll('.stack td').forEach(c => { c.dataset.l = c.closest('table').rows[0].cells[c.cellIndex].textContent; });
+hero(); plans(); charts();
+// Keeps the reader's place when a new version of the published page loads.
+window.claude?.hot?.snapshot?.(() => ({moment, tries: $('tries').value, chosen}));
+window.claude?.hot?.ready?.(s => {
+  if (!D.moments[s?.moment]) return;
+  $('tabs').querySelector(`[data-id=${s.moment}]`).click();
+  $('tries').value = s.tries; hero();
+  $('bots').querySelector(`[data-i="${s.chosen}"]`).click();
+});
+}
+</script>
+</body>
+</html>

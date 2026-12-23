@@ -166,13 +166,12 @@ search, self-play, inference, bot) and `src/zsa0/az` (training, generation loop)
      animals.
    - "Continue straight" is sent as nothing (it keeps timestamp priority), except after UseItem.
 3. **Targets and training** (PyTorch, CPU or CUDA):
-   - targets: the visit distribution for the policy, final placement utility for the value, and
-     short-horizon auxiliary targets;
+   - targets: the visit distribution for the policy, final placement utility for the value, the
+     discounted points still to come, and short-horizon auxiliary targets;
    - a replay window over recent data;
    - a resumable one-command generation loop: data → train → export → gate in the arena →
      promote.
-4. **Bootstrap**: behaviour cloning from the best phase-2 bot and the Rust sisterbottina port,
-   before self-play, because there is no GPU here.
+4. **Bootstrap**: behaviour cloning from the best phase-2 bot (beam search), before self-play.
 5. **Inference in Rust** for both self-play and play, parity-tested against PyTorch. The
    competition bot is one binary that answers within the 150 ms budget.
 6. **Compute** (measured 2026-12-21): a small full-board CNN (51×51 input, stride 2, 10 convs ×
@@ -346,24 +345,29 @@ write-up.
       - Score, captures and power-ups used match within the confidence intervals.
       - 0.44 ms per decision, against 13 ms for the real bot through BotBridge.
       - It is the fast in-process opponent, opponent model and AlphaZero teacher.
-- [ ] Phase 3 — AlphaZero training + inference pipelines. Pipeline built (2026-12-21).
-      - Code: `zsbot_az` (features, AVX2 inference, Rust/PyTorch parity ≤3e-7, decoupled PUCT,
-        self-play shards, `builtin:az`, stdio bot) and `src/zsa0/az` (training, resumable gated
-        campaign).
-      - Smoke scale: behaviour cloning from greedy reaches 0.942 top-1; generation 1 beat
-        generation 0 in its gate (+0.42 [0.00, 0.83] utility); generation 2 was not promoted.
-        Against sisterbottina: 2nd in 4 of 4 games.
-      - In progress: two adversarial reviews (learning correctness; search/systems), then a fix
-        pass, and a GPU stage (cross-game batched PyTorch evaluation for self-play, CUDA
-        training, `scripts/gpu/setup.sh`, `docs/GPU.md`).
-      - Next: the real campaign on the user's GPU machine. Projected ~36 h for the default
-        20 generations on this laptop, ~9-10 h on an idle 8-core desktop before GPU batching.
-- [ ] Phase 4 — real engine: SignalR shim ✔ and `scripts/engine_match.py` ✔ (verified with
+- [x] Phase 3 — AlphaZero training + inference pipelines. Pipeline built (2026-12-21), reviewed twice
+      (12 defects fixed, 2026-12-22), first GPU campaign in the night of 2026-12-22 (below).
+      - Code: `zsbot_az` (features, AVX2 inference, Rust/PyTorch parity, decoupled PUCT, self-play
+        shards, `builtin:az`, stdio bot), `zsbot_az_py` (batched GPU evaluation) and `src/zsa0/az`
+        (training, resumable campaign).
+      - The search now counts points as well as the final place, and the network has 39 more inputs
+        about power-ups (RESULTS.md, `e-az-points`).
+      - Campaign `beam1` on the laptop's GTX 1660 Ti (2026-12-22 22:33 to 2026-12-23 01:37): generation 0
+        imitates beam search, then 17 generations of self-play. The network alone went from −15k to
+        +80k against three sisterbottinas (simulator, 200 games each). With search: +141k [+115k,
+        +167k], 45 of 64 wins. Settings: `scripts/gpu/beam1.json`.
+      - Next: longer training. The last networks were still improving. Self-play is limited by the CPU,
+        so a machine with more cores helps more than a faster GPU.
+- [x] Phase 4 — real engine: SignalR shim ✔ and `scripts/engine_match.py` ✔ (verified with
       native, bridged and Python bots). Beam vs 3 native sisterbottinas ✔ (2026-12-21): 14/16
       wins, +188k [+108k, +268k]. Macro MCTS vs 3 native sisterbottinas ✔ (same seeds): 13/16
       wins, ahead in 16/16, +136k [+85k, +188k]. Beam minus macro: +52k [-41k, +144k], n.s.
       Four-way league on the real engine ✔ (native sisterbottina, beam, macro, uct in the same
       16 games, rotated seats). Beam won 13 and finished above each of the others in 14-15 of 16
       (+81k over macro). Macro, uct and sisterbottina are not separable at 16 games. The games are
-      viewable (`src/zsa0/viewer/record_engine.py`). The AlphaZero bot joins once trained. Pending: larger real-engine batches for the
-      tournament winner.
+      viewable (`src/zsa0/viewer/record_engine.py`).
+      AlphaZero vs 3 native sisterbottinas ✔ (2026-12-23, same seeds): 13/16 wins, +131k [+76k, +187k].
+      Improved UCT vs 3 ✔: 7/16 wins, +60k [-5k, +126k], n.s. Third four-way with AlphaZero ✔: all three
+      search bots beat sisterbottina, not separable from each other. CPU time per move measured ✔: about
+      650 tries in 140 ms on one core. `docs/how-the-bots-think.html` explains the bots. Pending: larger real-engine
+      batches, if a ranking of the search bots is wanted.

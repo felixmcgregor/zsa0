@@ -1,7 +1,8 @@
 # How each bot works
 
 The detailed version of the [short explanations in the README](../README.md#how-each-bot-works).
-Results are in [REPORT.md](../REPORT.md).
+Results are in [REPORT.md](../REPORT.md). To see the bots decide, open
+[how-the-bots-think.html](how-the-bots-think.html) in a browser: the same real moment, seen by all five.
 
 - [The game in one minute](#the-game-in-one-minute)
 - [What the search bots share](#what-the-search-bots-share)
@@ -145,25 +146,52 @@ Code: [`zsbot_beam`](../rust/crates/zsbot_beam/src/lib.rs), with the power-up tr
 ## AlphaZero
 
 **The idea:** tree search again, but a neural network learns what a good move and a good position look
-like, instead of a person writing the rules. **It is built but not yet trained**, so it isn't strong yet.
+like, instead of a person writing the rules.
 
-**The network** looks at the area around the animal, plus numbers such as scores and distances. It
-answers two questions: which moves look promising, and in which place will I finish?
+**The network** is small, about 48,000 numbers. It looks at the 11×11 cells around the animal, plus 210
+numbers such as scores, distances, who is closest to where a power-up could appear, and how good a
+Scavenger would be in each direction. It answers three questions:
 
-**The search** (PUCT) uses those answers in place of UCT's greedy play and hand-written scoring. All four
-animals move at once, so each gets its own tree.
+- Which moves look promising?
+- In which place will I finish?
+- How many points are still to come?
+
+**The search** (PUCT) uses those answers in place of UCT's greedy play and hand-written scoring. A line of
+play is worth the points it really scores in the simulator, plus the points the network expects after it,
+plus a share for the expected final place. All four animals move at once, so each gets its own tree.
+
+**Why points, and not only the final place?** One move in 2,000 hardly changes who wins, so a search that
+looks only at the final place can barely tell good moves from bad ones. The first version did that.
+Played against each other with the same network, the version that also counts points finished 93k points
+ahead of it (95 % interval +11k to +175k, 12 simulator games).
 
 **The training loop:**
 
-1. **Start by imitating** a hand-written bot, so it doesn't begin from random play.
-2. **Play against itself** using the search.
-3. **Learn from those games.** The network is trained towards the moves the search preferred and the
-   places the animals finished in.
-4. **Test the new network.** It replaces the old one only if it clearly beats it.
-5. **Repeat from step 2.**
+1. **Start by imitating** beam search, the strongest bot, from 134 recorded games. So it doesn't begin
+   from random play.
+2. **Play against itself** using the search. One seat in ten goes to sisterbottina, so it also meets
+   another style.
+3. **Learn from those games.** The network is trained towards the moves the search preferred, the places
+   the animals finished in and the points they went on to score.
+4. **Repeat from step 2** with the new network. Now and then a network plays 200 games against three
+   sisterbottinas without any search, to follow the progress.
 
-**The catch is compute.** The laptop manages only about 180 tries per move with the smallest network,
-against thousands for UCT. A full training run is estimated at 26–40 hours there.
+**What it learned:** after imitation only, the network without search was 15k points per game behind
+sisterbottina. After three hours of self-play it was 80k ahead. With search it won 13 of 16 games against three
+sisterbottinas on the real engine.
+
+**Its weak spot** is the race for Scavengers: in games with beam and UCT it gets fewer of them than either.
+
+**Speed:** within the 150 ms limit one CPU core of the laptop manages about 650 tries per move, looking about 14
+moves ahead on average. The GPU is only used for training.
+
+**What it looks at:** its moves depend mostly on the food around it, its place forecast on the scoreboard, and its
+points forecast on power-ups and the clock ([how this was measured](../RESULTS.md#e-az-looks)).
+
+**To look inside a decision,** `zs-az-explain` prints the network's inputs and answers, the search after any number
+of tries, and what the other bots would do, for any tick of a replay.
+
+The trained network is in the repository: `builtin:az:model=models/alphazero-gen17.safetensors,points=10`.
 
 Code: [`zsbot_az`](../rust/crates/zsbot_az/src/lib.rs) for playing, [`src/zsa0/az`](../src/zsa0/az) for
 training. More: [the AlphaZero plan](../README.md#the-alphazero-plan) and [GPU.md](GPU.md).
@@ -176,4 +204,4 @@ training. More: [the AlphaZero plan](../README.md#the-alphazero-plan) and [GPU.m
 | UCT | single moves | 20 ticks | average result + hand-written estimate | improved version only |
 | Macro MCTS | whole plans | 80 ticks | best result + hand-written estimate | no |
 | Beam search | move sequences | 40 ticks | points gained + hand-written estimate | yes |
-| AlphaZero | single moves | varies | a trained neural network | would have to learn it |
+| AlphaZero | single moves | about 14 moves on average | points gained + a trained neural network | knows where they can appear and who is closest |

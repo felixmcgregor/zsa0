@@ -42,19 +42,24 @@ will be the polished final write-up; this file is the running record.
 - **Truth runs** let a bot search from the true engine state instead of its tracker: a diagnostic,
   not a legal bot.
 - **Data paths** are relative to the repository root. `runs/` is git-ignored, so they exist only on
-  the development machine.
+  the machine that played the games: the development machine, or, for the entries from the GPU night of
+  22-23 December ([AlphaZero search](#e-az-points) onwards), the GPU laptop (12 logical CPUs).
 
 ## Headline numbers (kept current)
 
-**Current answer (2026-12-22):** yes, on the real engine, and for MCTS too.
+**Current answer (2026-12-23):** yes, on the real engine, for MCTS and for AlphaZero too.
+- **AlphaZero on the real engine:** after three hours of training on a laptop GPU it won 13 of 16 games against
+  three native sisterbottinas, +131k points per game [+76k, +187k].
+- **Four-way league with AlphaZero:** sisterbottina, beam, improved UCT and AlphaZero in the same real-engine
+  games. All three search bots beat sisterbottina, which won none of 16. The three are too close to rank.
 - **MCTS on the real engine:** macro-action MCTS beat three native sisterbottinas on the unmodified
   engine. It won 13 of 16 games and finished ahead of the sisterbottina mean in all 16: placement
   −1.75 [−2.04, −1.46], +136k points per game [+85k, +188k].
 - **Beam on the real engine:** beam search, a Monte Carlo planner without tree statistics, did the
   same on the same 16 maps: 14 wins, +188k [+108k, +268k]. The difference between the two (+52k for
   beam, [−41k, +144k]) is not significant, and their placements are the same.
-- **Four-way league:** with sisterbottina, beam, macro and UCT in the same real-engine games, beam is
-  clearly strongest. It won 13 of 16 and was ahead of macro by +81k [+23k, +139k] per game. In
+- **First four-way league:** with sisterbottina, beam, macro and the original UCT in the same real-engine
+  games, beam was clearly strongest. It won 13 of 16 and was ahead of macro by +81k [+23k, +139k] per game. In
   that field macro's margin over sisterbottina shrinks to +42k [−4k, +87k], which is not
   significant, because beam takes most of the Scavengers.
 - **The simulator agrees:** it predicted both results, +190k for beam and +103k for macro (the latter
@@ -65,7 +70,9 @@ will be the polished final write-up; this file is the running record.
 
 Each real-engine claim rests on 16 games; the 408-game tournament backs them up in the simulator.
 The original UCT was only level with sisterbottina on the real engine. An improved UCT beat it there by
-+99k [+45k, +154k] in a second four-way, in which all three search bots finished ahead.
++99k [+45k, +154k] in a second four-way, in which all three search bots finished ahead. Against three
+sisterbottinas that version was ahead by +60k [−5k, +126k], which is not significant. In the third four-way it
+was ahead by +97k [+44k, +150k].
 
 Is it the game knowledge or the search algorithm that matters? Partly answered: adding beam's spawn
 model, an item-slot policy and a queue drain made UCT better (placement −0.52 [−0.93, −0.11]), but
@@ -82,10 +89,17 @@ beam's spawn model did not measurably help macro. What puts beam ahead of macro 
 | UCT vs sisterbottina | simulator, L1, 24 games | ahead on point estimates, not significant: placement −0.50 [−1.15, +0.15], score +32k [−9k, +72k]; settled by the tournament below | [uct](#e-uct) |
 | Tournament: each search bot vs sisterbottina | simulator, 64 games per bot vs 3 Rust sisterbottinas | **all beat it**: beam +171k [+142k, +199k], macro +84k [+63k, +105k], UCT +43k [+20k, +66k] | [tournament](#e-tournament) |
 | Beam's game knowledge added to the MCTS bots | simulator, 48 paired games per bot vs 3 Rust sisterbottinas | UCT improves: placement −0.52 [−0.93, −0.11], 15 → 26 wins. Macro does not measurably: −0.10 [−0.41, +0.20] | [graft](#e-graft) |
+| Third four-way league, with AlphaZero | real engine, 16 games, seats rotated | all three beat sisterbottina: UCT +97k [+44k, +150k], beam +86k [+38k, +135k], AlphaZero +56k [+33k, +80k]; not separable from each other | [four-way 3](#e-fourway3) |
+| Improved UCT vs sisterbottina on the real engine | real engine, 16 games vs 3 native sisterbottinas | ahead, not significant: 7 wins in 16; placement −0.50 [−1.36, +0.36], score +60k [−5k, +126k] | [real engine, UCT](#e-real-uct) |
 | Second four-way league, with the improved UCT | real engine, 16 games, seats rotated | all three beat sisterbottina on score: beam +166k [+118k, +213k], UCT +99k [+45k, +154k], macro +89k [+38k, +141k] | [four-way 2](#e-fourway2) |
 | Macro-action MCTS vs sisterbottina | simulator, L1, 24 games, opponents 0.40 % late | **beats**: placement −0.94 [−1.49, −0.39], score +103k [+39k, +168k] | [macro](#e-macro) |
 | Load handicaps the real sisterbottina | simulator | 4.3-4.5 % late commands in the two runs where its think times were longest, vs 0.17-1.93 % in the other six; the tournament uses the Rust port | [load](#e-load) |
-| AlphaZero pipeline | simulator, smoke scale | runs end to end; 12 reviewed defects fixed. The smoke net (greedy imitation) was last in 20 of 20 games against three Rust sisterbottinas; the training campaign has not run | [alphazero](#e-az), [fixes](#e-az-fix) |
+| AlphaZero vs sisterbottina on the real engine | real engine, 16 games vs 3 native sisterbottinas | **beats**: 13 wins in 16, ahead in 15 of 16; placement −1.58 [−2.08, −1.08], score +131k [+76k, +187k] (simulator predicted +141k) | [real engine, AlphaZero](#e-real-az) |
+| AlphaZero vs sisterbottina | simulator, 64 games vs 3 Rust sisterbottinas, 300 simulations | **beats**: 45 wins in 64; placement −1.50 [−1.71, −1.29], score +141k [+115k, +167k] | [AlphaZero, simulator](#e-az-sim) |
+| Self-play makes the AlphaZero network stronger | simulator, the network without search, 200 games per generation | −15k after imitating beam search, +80k after 17 generations: +95k [+75k, +115k] | [campaign](#e-az-campaign) |
+| AlphaZero's thinking fits the 200 ms turn on a CPU | one thread of an i7-9750H | 0.2 ms per try, about 650 tries in 140 ms; 64 tries (13 ms) already win 45 of 64 simulator games | [CPU time](#e-az-cpu) |
+| What the AlphaZero network looks at | 30,000 self-play positions, one kind of input scrambled at a time | moves: food nearby; place: the scoreboard; points to come: power-ups and the clock | [network](#e-az-looks) |
+| GPU speedup | GTX 1660 Ti Mobile (Turing) vs i7-9750H | training 6.5×, whole self-play games 1.6× | [GPU](#e-gpu) |
 | Beam search vs sisterbottina on the real engine | real engine, 16 games vs 3 native sisterbottinas | **beats**: 14 wins in 16; placement −1.75 [−2.14, −1.36], score +188k [+108k, +268k] (simulator predicted +190k) | [real engine](#e-real-beam) |
 | Macro-action MCTS vs sisterbottina on the real engine | real engine, 16 games vs 3 native sisterbottinas | **beats**: 13 wins in 16, ahead in 16 of 16; placement −1.75 [−2.04, −1.46], score +136k [+85k, +188k] | [real engine, MCTS](#e-real-macro) |
 | Four-way league: sisterbottina, beam, macro and UCT in the same games | real engine, 16 games, seats rotated | beam won 13. It finished above macro in 14 of 16 (+81k [+23k, +139k]), above UCT in 15 and above sisterbottina in 14. Macro, UCT and sisterbottina could not be separated | [four-way](#e-fourway) |
@@ -1118,6 +1132,306 @@ finished last in 4 games, so its placement interval is wide.
 
 **Data:** `runs/engine/fourway-uct-graft/` (replays and pages in `html/`).
 
+<a id="e-az-points"></a>
+### 2026-12-22 — The AlphaZero search plays much better when it counts points, not only the final place
+
+The first AlphaZero search valued a position only by the expected final place. One move in 2,000 hardly
+changes that. The search now values a line of play as the points it really scores in the simulator
+(discounted by 0.985 per tick), plus the network's estimate of the discounted points still to come, plus
+the expected-placement utility: `points * (points / 20,000) + place * utility`. The network also got 39
+new inputs about where and when the next power-up can appear, who is nearest and how good a Scavenger is
+in each direction, and a fourth auxiliary output for the points still to come.
+
+**Simulator**, four settings of the same network in the same games, 48 simulations per move, fixed timing,
+12 games per comparison. The network imitated beam search and had not played itself yet.
+
+| Compared | Score difference | Placement difference |
+|---|---|---|
+| Points and place, against place only | **+93k [+11k, +175k]** | **−1.08 [−1.96, −0.21]** |
+| `points=10` against 5 | +66k [+25k, +107k] | −1.42 [−2.25, −0.58] |
+| `points=10` against 20 | +36k [−1k, +74k] | −0.92 [−1.75, −0.08] |
+| `points=10` against 40 | +56k [0k, +112k] | −1.33 [−2.58, −0.08] |
+| Prior temperature 1 against 1.5 | +14k [−44k, +71k] | −0.50 [−1.53, +0.53] |
+| Prior temperature 1 against 2.5 | +62k [+10k, +113k] | −1.50 [−2.38, −0.62] |
+
+- `points=10, place=1` and temperature 1 were kept for self-play and for play.
+- **A review found a trap in this version of the search:** when the network was almost certain of a move
+  and that move turned out bad, all visits stayed on it. The fallback value for untried moves is now
+  anchored to the network's own estimate of the position (`fpuv=1`). It is kept because it is right, not
+  because it was shown to be stronger: over 24 games on the same maps the change was within noise.
+
+**Caveats:** 12 games per comparison, and several settings compared at once, so only the first row and the
+large differences are safe. The new inputs were never tested separately from the new search.
+
+**Data:** `runs/arena/az-tune/{t1,t2,t4,fpuv1,fpuv1000}`. The networks are in `runs/az/bc1/`.
+
+<a id="e-gpu"></a>
+### 2026-12-23 — The laptop's GPU trains the network 6.5 times faster and plays self-play games 1.6 times faster
+
+**GPU:** NVIDIA GeForce GTX 1660 Ti Mobile. Architecture: Turing (chip TU116), 1,536 CUDA cores, no Tensor
+or RT cores, no native bf16, 6 GB. **CPU:** Intel i7-9750H, 6 cores and 12 threads. All in fp32, on an
+otherwise idle machine, after training had stopped.
+
+| With the campaign's network (48,029 weights) | CPU | GPU | Speedup |
+|---|---|---|---|
+| Training at batch 1024, steps per second | 13.2 (6 threads) | 85.5 | **6.5×** |
+| Training at batch 512, steps per second | 24.4 (6 threads) | 126 | 5.2× |
+| Self-play, whole games per hour | 1,157 (12 threads) | 1,886 (176 game threads) | **1.6×** |
+| Network evaluations per second | 126k (12 threads) | 373k (batch 4096) | 3.0× |
+
+- Larger networks gain more: 9.9× (small) and 12× (medium) in training at batch 1024.
+- Self-play gains little because the CPU still runs the game and the search. The GPU was 33 % busy.
+- fp16 was 1.7 to 3.2 times slower than fp32 in training on this GPU, so fp32 is now the default on GPUs
+  without native bf16.
+
+**Caveats:** one laptop. Micro-benchmarks of 3-4 seconds per setting. The self-play comparison used 36
+games on the CPU and 176 on the GPU, both with their full length.
+
+**Data:** `runs/az/night/bench/`. Table for all three networks: [docs/GPU.md](docs/GPU.md#measured-on-a-gtx-1660-ti).
+
+<a id="e-az-campaign"></a>
+### 2026-12-23 — Self-play makes the AlphaZero network 95k points per game stronger in three hours
+
+The first training campaign on the laptop's GPU (`beam1`, 22:33 to 01:37). Generation 0 imitated 134
+games of beam search against itself. Then 17 generations of self-play followed: 3,488 games, 7.0 million
+ticks and 7.2 million training positions, in 2.5 hours of self-play and 11 minutes of training. Every
+network was promoted without a gate.
+
+**The learning curve, simulator:** each network alone, without search, always playing its preferred move,
+against three Rust sisterbottinas on the same 200 maps (seeds 60000-60199, fixed timing). Generations 5, 7, 9,
+11, 13 and 15 were not measured. Without search
+the games are cheap, and the result shows what the network itself has learned.
+
+| Generation | Points ahead of sisterbottina | Average place | Wins of 200 | Caught per game | Power-ups used | Better than generation 0 by |
+|---|---|---|---|---|---|---|
+| 0 | −15k [−28k, −2k] | 2.72 | 52 | 1.84 | 2.6 | — |
+| 1 | −5k [−16k, +5k] | 2.52 | 50 | 1.31 | 2.9 | +9k [−7k, +26k] |
+| 2 | −4k [−15k, +6k] | 2.49 | 47 | 0.99 | 2.9 | +10k [−6k, +26k] |
+| 3 | +18k [+7k, +29k] | 2.19 | 63 | 0.78 | 3.6 | +33k [+17k, +49k] |
+| 4 | +32k [+19k, +44k] | 2.15 | 72 | 0.68 | 4.2 | +47k [+28k, +65k] |
+| 6 | +34k [+21k, +48k] | 2.06 | 87 | 1.38 | 4.4 | +49k [+30k, +68k] |
+| 8 | +51k [+38k, +63k] | 1.94 | 87 | 0.69 | 4.6 | +66k [+46k, +85k] |
+| 10 | +62k [+49k, +76k] | 1.94 | 91 | 0.55 | 4.9 | +77k [+58k, +97k] |
+| 12 | +69k [+54k, +85k] | 1.90 | 101 | 0.80 | 5.2 | +84k [+63k, +106k] |
+| 14 | +67k [+53k, +82k] | 1.85 | 102 | 0.66 | 5.0 | +82k [+63k, +101k] |
+| 16 | +67k [+53k, +81k] | 1.82 | 98 | 0.67 | 5.0 | +81k [+62k, +101k] |
+| 17 | +80k [+65k, +96k] | 1.75 | 115 | 0.66 | 5.2 | +95k [+75k, +115k] |
+
+- **The gain comes from self-play:** nothing else changed between generations 5 and 17, and the
+  imitation data was out of the training window from generation 3 on.
+- The network learned to use twice as many power-ups and to be caught about a third as often.
+- Generation 17 beat generation 8 by +30k [+9k, +51k], so it was still improving late in the run. Generations
+  12, 14 and 16 looked level, though, and 17 is within noise of them.
+
+**Checks and choices along the way, simulator:**
+
+| Question | Test | Answer |
+|---|---|---|
+| Is the network too small? | A network of twice the size, trained from scratch on the same games | No: nearly the same held-out errors (policy 0.255 against 0.258) |
+| Would more exploration in the search help? | `cpuct` 1.5, 4, 10 and 25 in the same 24 games, final network, 300 simulations | No: 608k, 598k, 572k, 578k; `cpuct=1.5` was kept, though the differences are within noise |
+
+**Fixed during the run:** the split between training and held-out games was drawn again for every
+generation, so held-out games could have been trained on before, and the held-out R² of the points
+estimate was computed wrongly. Held-out numbers in `metrics.jsonl` are only right from generation 3 on.
+The strength numbers above don't depend on them.
+
+**Caveats:** one campaign with one random seed, on settings chosen in small tests. Settings changed
+along the way: the search fix described [above](#e-az-points) from generation 3 on, and 176 instead of
+300 self-play games per generation from generation 5 on.
+
+**Data:** `runs/az/beam1/` (networks, metrics, configurations), `runs/arena/az-policy/`,
+`runs/arena/az-final/tune/`, `runs/az/size/`. The final network is `runs/az/night/final.safetensors`,
+and in the repository `models/alphazero-gen17.safetensors`.
+
+<a id="e-az-sim"></a>
+### 2026-12-23 — The trained AlphaZero bot beats three sisterbottinas in the simulator
+
+The final network (generation 17) with search, against three Rust sisterbottinas. **Simulator**, 64 maps
+not used before (seeds 95000-95063), seats rotated, fixed timing. The same maps were played with two
+amounts of search.
+
+| Search per move | Points ahead of sisterbottina | Placement difference | Average place | Wins of 64 | Ahead of the sisterbottina mean |
+|---|---|---|---|---|---|
+| 300 simulations | **+141k [+115k, +167k]** | **−1.50 [−1.71, −1.29]** | 1.38 | 45 | 58 |
+| 64 simulations | **+125k [+96k, +153k]** | **−1.46 [−1.69, −1.22]** | 1.41 | 45 | 57 |
+
+- **Five times more search adds little:** +16k ± 38k on the same maps, not significant.
+- **Search still matters:** without any, the same network was +80k ahead (on
+  [other maps](#e-az-campaign)).
+- **Next to the other bots:** in the [tournament](#e-tournament) of the same form, beam was +171k [+142k,
+  +199k], macro MCTS +84k [+63k, +105k] and the original UCT +43k [+20k, +66k]. That was on other maps, so
+  it is a rough comparison only.
+
+**Caveats:** a fixed number of simulations, not the 150 ms limit. On the laptop 150 ms gives about 650
+simulations (median of 798 moves in two simulator games, average depth 14).
+
+**Data:** `runs/arena/az-final/{vs-sister,vs-sister-64}/`.
+
+<a id="e-real-az"></a>
+### 2026-12-23 — AlphaZero beats three native sisterbottinas on the real engine
+
+The final AlphaZero bot (generation 17, 150 ms per move, CPU only in play) on the unmodified engine,
+against three native sisterbottinas. **Real engine**, 16 games, seeds 9100-9115 (the maps beam and macro
+MCTS had), seats rotated, two games at a time on an otherwise idle laptop.
+
+| | AlphaZero | sisterbottina (mean of three) |
+|---|---|---|
+| Wins | **13 of 16** | 3 |
+| Mean placement | **1.31** | 2.90 |
+| Mean score | **656k** | 525k |
+| Captured per game | 0.06 | 0.27 |
+| Power-ups used per game | 6.4 | 4.8 |
+| Late commands | 0.00 % | 0.05 % |
+
+- **Paired per game:** score **+131k [+76k, +187k]**, placement **−1.58 [−2.08, −1.08]**. It finished ahead
+  of the sisterbottinas' mean in 15 of 16 games.
+- **The simulator predicted it:** +141k [+115k, +167k] ([entry](#e-az-sim)).
+- **Beam (+188k [+108k, +268k]) and macro MCTS (+136k [+85k, +188k])** had the same maps. The intervals
+  overlap widely, so this test does not rank the three.
+- **Moves that missed their tick:** 30 of AlphaZero's 7,799 (0.4 %), all but two in the first 20 ticks, by the
+  shim's own check of every move. The late commands in the table are only those queued behind another one.
+
+**Caveats:** 16 games. Beam's and macro's games ran on another laptop.
+
+**Data:** `runs/engine/az-vs-3sister/`, load in `runs/az/night/load.log`.
+
+<a id="e-real-uct"></a>
+### 2026-12-23 — The improved UCT is ahead of three native sisterbottinas on the real engine, but not significantly
+
+The test beam, macro MCTS and AlphaZero have had, now for the [improved UCT](#e-graft): **real engine**, 16
+games against three native sisterbottinas, seeds 9100-9115, seats rotated, on the same laptop as
+[AlphaZero's games](#e-real-az).
+
+| | Improved UCT | sisterbottina (mean of three) |
+|---|---|---|
+| Wins | 7 of 16 | 9 |
+| Mean placement | 2.12 | 2.62 |
+| Mean score | 580k | 520k |
+| Captured per game | 0.06 | 0.35 |
+| Power-ups used per game | 7.7 | 4.3 |
+| Late commands | 0.00 % | 0.11 % |
+
+- **Paired per game:** score +60k [−5k, +126k], placement −0.50 [−1.36, +0.36]. It finished ahead of the
+  sisterbottinas' mean in 10 of 16 games and last in 3. Ahead on average, but this batch does not show
+  that it beats sisterbottina.
+- **With the second four-way** (+99k [+45k, +154k], [entry](#e-fourway2)) the evidence points to a real but
+  smaller lead than the other bots have. The [third four-way](#e-fourway3), played right after, supports that
+  it is real (+97k [+44k, +150k]).
+- **AlphaZero minus UCT** on the same maps: +71k [−6k, +149k] in margin over sisterbottina, placement
+  −0.81 [−1.64, +0.02]. Suggestive, not significant.
+
+**Caveats:** 16 games, and UCT's results spread widely (430k to 850k).
+
+**Data:** `runs/engine/uct-graft-vs-3sister/`.
+
+<a id="e-fourway3"></a>
+### 2026-12-23 — In a four-way league with AlphaZero, all three search bots beat sisterbottina and none stands out
+
+The four-way form again, with AlphaZero in macro MCTS's seat: **real engine**, 16 games, seeds 9100-9115, seats
+rotated, native sisterbottina, beam, the [improved UCT](#e-graft) and the final AlphaZero.
+
+| | improved UCT | beam | AlphaZero | sisterbottina |
+|---|---|---|---|---|
+| Mean placement | **2.06** [1.43, 2.69] | **2.19** [1.66, 2.71] | **2.19** [1.70, 2.67] | 3.56 [3.17, 3.95] |
+| Mean score | 591k | 581k | 551k | 494k |
+| Placings 1st / 2nd / 3rd / 4th | 7 / 4 / 2 / 3 | 5 / 4 / 6 / 1 | 4 / 6 / 5 / 1 | 0 / 2 / 3 / 11 |
+| Score minus sisterbottina | **+97k [+44k, +150k]** | **+86k [+38k, +135k]** | **+56k [+33k, +80k]** | — |
+| Finished above sisterbottina | 12 of 16 | 14 of 16 | 15 of 16 | — |
+| Captured per game | 0.06 | 0.25 | 0.38 | 0.50 |
+| Scavengers used per game (share) | 2.00 (43 %) | 1.31 (28 %) | 0.75 (16 %) | 0.56 (12 %) |
+| Points from Scavengers | 148k | 107k | 50k | 35k |
+| Points from everything else | 443k | 474k | **501k** | 459k |
+
+- **All three beat sisterbottina** on score and placement. sisterbottina won no game and was last in 11.
+- **The three search bots cannot be separated:** beam minus UCT −11k [−66k, +45k], beam minus AlphaZero +30k
+  [−20k, +81k], UCT minus AlphaZero +41k [−9k, +91k].
+- **AlphaZero loses the race for Scavengers and wins the rest.** It used 1.25 fewer per game than UCT [0.44,
+  2.06]. In all other points it was ahead of beam by +27k [+12k, +43k], of UCT by +58k [+45k, +70k] and of
+  sisterbottina by +42k [+27k, +57k]. Against three sisterbottinas, who race less well, it used 2.25 per game,
+  40 % of all.
+- **Beam was weaker here than in the [first](#e-fourway) (13 wins) and [second](#e-fourway2) (8 wins) leagues.**
+  The field was stronger, this league ran on another laptop, and 16 games leave wide intervals.
+
+**Caveats:** 16 games. The split into Scavenger and other points is descriptive: a bot that goes for a
+Scavenger gives up pellets elsewhere. Load median 6.3 on 12 logical CPUs. No bot had more than 0.01 % late commands.
+
+**Data:** `runs/engine/fourway-az/` (replays and pages in `html/`), counts from `scripts/scavengers.py`.
+
+<a id="e-az-cpu"></a>
+### 2026-12-23 — AlphaZero's thinking fits the 200 ms turn on one CPU core, and a tenth of it is enough
+
+The network only used the GPU for training. In play it runs on one CPU thread, in hand-written AVX2 Rust. These are
+the times on an otherwise idle laptop (i7-9750H), from the bot's own clock in simulator games against three
+Rust sisterbottinas, 428 moves per row (214 for the last):
+
+| Tries per move | Median time per move | 99th percentile | Points ahead of sisterbottina | Wins | Mean placement |
+|---|---|---|---|---|---|
+| 0 (the network's favourite move) | 0.4 ms | 0.7 ms | +77k [+51k, +103k] | 40 of 64 | 1.72 |
+| 16 | 3.9 ms | 6.9 ms | +102k [+78k, +127k] | 44 of 64 | 1.52 |
+| 64 | 13.3 ms | 16.3 ms | +125k [+96k, +153k] | 45 of 64 | 1.41 |
+| 300 | 60.6 ms | 66.5 ms | +141k [+115k, +167k] | 45 of 64 | 1.38 |
+| 150 ms limit, 10 ms safety (about 670 tries) | 139.9 ms | 140.0 ms | not run on these maps | | |
+
+The strength columns are from separate batches: the same 64 simulator maps for every row (seeds 95000-95063, fixed
+timing). Paired per map, 300 tries are worth +64k [+31k, +98k] over none, and +16k [−19k, +52k] over 64.
+
+- **One try costs about 0.2 ms.** Of that, 0.12 ms is one look by the network at all four animals. The rest is
+  playing the game forward and preparing the network's input.
+- **A slower computer means fewer tries, not late moves.** At a tenth of this speed, about 64 tries remain.
+- **The GPU would be slower in play:** one look at four animals takes 0.56 ms there. It beats one CPU thread only
+  with dozens of positions at once.
+- **Bigger networks cost tries.** From their speed alone, the `small` one (100k weights, 8 times the calculations)
+  would manage roughly 170 tries per move and `medium` (208k weights, 44 times) roughly 35.
+
+**Fresh dice for every try** (`reroll=1`): all tries of a move share one random stream, so near a power-up spawn
+the search can plan for a power-up that exists only in its imagination. Giving every try its own stream made no
+clear difference at 64 tries: +14k [−26k, +54k] per game, paired on the same 64 maps, 43 wins against 45. It
+stays off.
+
+**Caveats:** one machine; the competition's hardware is unknown. With all cores busy a try takes about three times
+as long.
+
+**Data:** `runs/az/compute/` (`scripts/move_times.py`), `runs/arena/az-final/vs-sister{-policy1,-sims16,-64,}` and
+`vs-sister-64-reroll`.
+
+<a id="e-az-looks"></a>
+### 2026-12-23 — The AlphaZero network picks moves by the food around it and forecasts its place from the scoreboard
+
+The final network on 30,000 positions from 176 self-play games it was never trained on. One kind of input at a time
+was replaced by that of another random position:
+
+| Scrambled | Favourite move changes | Most likely place changes | Points forecast shifts by |
+|---|---|---|---|
+| Food nearby | **35 %** | 13 % | 604 |
+| Other animals | 13 % | 12 % | 361 |
+| Zookeepers | 9 % | 21 % | 558 |
+| Walls and distances | 8 % | 9 % | 335 |
+| Its direction | 8 % | 3 % | 186 |
+| Power-ups, now and next | 7 % | 15 % | **1,661** |
+| Scores and rank | 1 % | **72 %** | 462 |
+| The clock | 1 % | 19 % | 1,350 |
+| The item it holds | 1 % | 3 % | 1,222 |
+
+- **Its own prices,** from changing one input: holding a Scavenger +57k discounted points, a full streak +460, a
+  cloak or moose juice about +200. The hand-written bots use 45k for a Scavenger (macro MCTS) and 360-400 for the
+  streak.
+- **Its win chance is honest in self-play:** forecasts of 3, 15, 26, 45, 65, 85 and 97 % came true in 3, 14, 25, 48, 63, 83 and
+  97 % of positions.
+- **Its place forecast is no better than the current ranking** at any stage: 25 % right in the first 200 ticks (27 %
+  for the ranking), 54 % at half-time (54 %), 91 % in the last 200 (90 %).
+- **The search keeps the network's first choice in 96 % of moves.**
+- **It gets caught on purpose.** The search had planned all three captures in ten recorded games. Twice it was sent
+  home closer to a Scavenger. The third time it came no closer and lost 19,777 points. In game 0 (seed 97200, tick 276) that cost 6,773 points and the Scavenger brought back about 75,000. The
+  network alone wanted to flee (82 %), and the search overruled it. Beam plans the same capture, UCT a moment later,
+  and macro MCTS finds it but its safety check forbids it.
+
+**Caveats:** descriptive, one network. Scrambled inputs make positions that can't occur, so the shares show what the
+network leans on, not what would happen in a game. The moments are chosen examples.
+
+**Data:** `runs/az/night/bench/sp-gpu/`, `runs/arena/az-final/explain/` (seeds 97200-97209); numbers in
+`scripts/figures/think.json`, made by `scripts/figures/think.py --refresh`. Page:
+[docs/how-the-bots-think.html](docs/how-the-bots-think.html).
+
 <!--
 How to add an entry: append it here, above "## Pending" (newest last), then update the headline table.
 
@@ -1138,11 +1452,7 @@ One paragraph: what was run and what came out. Say simulator or real engine.
 <a id="pending"></a>
 ## Pending
 
-- **Improved UCT against 3 native sisterbottinas** on the real engine, the test beam and macro have had.
-- **AlphaZero:** the training campaign. The GPU code (batched self-play, CUDA training, setup script) is built,
-  reviewed (15 findings, all fixed) and tested on the CPU, but has never run on a GPU. For the
-  tiny net the network takes 67-77 % of CPU self-play time, so a GPU could give at most 3-4x more
-  simulations per core. The reviews and their fix pass are done
-  ([fixes](#e-az-fix)).
+- **AlphaZero:** longer training, since the network was still improving when the first campaign stopped, and a
+  better race for Scavengers, where it loses to beam and UCT.
 - **Calibration:** compare the spawn-search cap with the power-up counts in the competition's two
   final-rules logs (PLAN.md).
