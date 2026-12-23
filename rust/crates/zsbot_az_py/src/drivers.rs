@@ -284,6 +284,7 @@ pub fn search_bench(cfg: &BenchConfig, net: &Arc<Net>, queue: Option<&Arc<EvalQu
                         dirichlet_alpha: cfg.dirichlet_alpha,
                         dirichlet_frac: cfg.dirichlet_frac,
                         max_depth: cfg.max_depth,
+                        ..SearchConfig::default()
                     };
                     let mut search = Search::new(scfg, 0xbe7c_0000 + t as u64);
                     loop {

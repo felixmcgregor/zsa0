@@ -16,7 +16,7 @@ def test_output_shapes_for_every_preset():
         planes = torch.rand(3, cfg.planes, cfg.side, cfg.side)
         scalars = torch.rand(3, cfg.scalars)
         p, v, a = m(planes, scalars)
-        assert p.shape == (3, 5) and v.shape == (3, 4) and a.shape == (3, 3), name
+        assert p.shape == (3, 5) and v.shape == (3, 4) and a.shape == (3, 4), name
         u = expected_utility(v)
         assert torch.all(u.abs() <= 1.0)
         assert count_params(m) > 0

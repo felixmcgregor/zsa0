@@ -2,9 +2,9 @@
 
 Input: an egocentric crop `planes` [B, P, S, S] (S = 2 * radius + 1) and `scalars` [B, F], both
 made by `zsbot_az::features` (see its module docs). Output: policy logits over
-Up/Down/Left/Right/UseItem, placement logits (1st..4th) and three auxiliary predictions
+Up/Down/Left/Right/UseItem, placement logits (1st..4th) and four auxiliary predictions
 (score gain over the next 20 and 100 ticks as `symlog(gain / 500) / 5`, capture within 20
-ticks as a logit).
+ticks as a logit, discounted points to come).
 
 Batch norm is used for training and folded into the convolutions on export
 (`export.export_model`), so the Rust side only sees conv + bias.

@@ -34,9 +34,34 @@
 //! state at every step (a capture can move an animal off its expected path). Values are
 //! expected placement utilities (1, 1/3, -1/3, -1 for 1st..4th), from each animal's own
 //! perspective, never discounted (the network predicts the final placement).
+//!
+//! # Points
+//!
+//! One move out of 2,000 hardly changes the final place, so with placement values alone the `Q`
+//! of the moves differ by far less than the prior term and the search mostly repeats the prior.
+//! With `points_w > 0` a simulation is therefore also worth the points it makes: the score changes
+//! along its path, which the exact engine gives, plus the network's prediction of the discounted
+//! points to come at the leaf ([`Eval::ret`]):
+//!
+//! `value = points_w * (r_1 + g r_2 + ... + g^(d-1) r_d + g^d ret) + place_w * utility`
+//!
+//! with `g =` [`GAMMA`] per tick and points in units of [`POINTS`]. Leaves at different depths are
+//! comparable because the return is discounted over the whole rest of the game. `points_w = 0`,
+//! `place_w = 1` is the placement-only search.
+//!
+//! # Random spawns
+//!
+//! The root carries one random stream, and every simulation starts from a copy of it. So all
+//! simulations of a decision meet the same power-up spawns for the same line of play, and near a
+//! spawn tick the search can pick a move for a power-up that only exists in its imagination.
+//! [`SearchConfig::reroll`] gives every simulation its own stream instead. A tree's statistics
+//! then average over the spawns, like they average over the other animals' choices. It is off by
+//! default: with 64 simulations on 64 maps it made no clear difference (+14k points per game,
+//! 95 % interval -26k to +54k; RESULTS.md, 2026-12-23).
 
 use std::time::{Duration, Instant};
 
+use zooscape::engine::dotnet_random::DotNetRandom;
 use zooscape::engine::game::{action, Game};
 use zsbots::rng::Rng64;
 
@@ -44,6 +69,10 @@ use crate::features::{legal_mask, N_ACTIONS, USE};
 use crate::net::PLACEMENT_UTILITY;
 
 const NONE: u32 = u32::MAX;
+/// Discount per tick of the points return (half of it falls in the next 46 ticks).
+pub const GAMMA: f64 = 0.985;
+/// Points per unit of return.
+pub const POINTS: f64 = 20_000.0;
 pub const MAX_ANIMALS: usize = 4;
 
 /// What an evaluator returns for one animal of a state.
@@ -53,6 +82,8 @@ pub struct Eval {
     pub prior: [f32; N_ACTIONS],
     /// Expected utility in `[-1, 1]` from this animal's perspective.
     pub value: f32,
+    /// Expected discounted points to come ([`GAMMA`], in units of [`POINTS`]).
+    pub ret: f32,
 }
 
 /// Leaf evaluation (the network in practice; tests use toy evaluators).
@@ -101,17 +132,31 @@ pub struct SearchConfig {
     pub c_puct: f32,
     /// First-play urgency: unvisited actions get `Q = node value - fpu`.
     pub fpu: f32,
+    /// With `points_w > 0`: virtual visits of the node's own network value in the reference that
+    /// `fpu` is subtracted from (the rest is the mean of the real visits).
+    pub fpu_visits: f32,
     /// Root noise (self-play): `P = (1 - frac) P + frac Dir(alpha)` over legal actions.
     pub dirichlet_alpha: f32,
     pub dirichlet_frac: f32,
     /// Simulations stop at this depth (ticks) and evaluate there (`0` acts as `1`: every
     /// simulation takes at least one step, so the root's visits add up to the simulations).
     pub max_depth: usize,
+    /// Weights of the points return and of the placement utility (module docs, "Points").
+    pub points_w: f32,
+    pub place_w: f32,
+    /// Temperature of the network's priors, `P^(1 / T)` renormalised, at every node. An imitated
+    /// policy gives its first choice ~1.00 in most states, and then no number of simulations tries
+    /// a second move; `T > 1` lets the search find out where the imitation is wrong.
+    pub prior_temp: f32,
+    /// Fresh dice for every simulation. Without it all simulations share the root's random stream, so
+    /// the same line of play always meets the same power-up spawns: the search picks its moves for a
+    /// spawn that only exists in its imagination (module docs, "Random spawns").
+    pub reroll: bool,
 }
 
 impl Default for SearchConfig {
     fn default() -> Self {
-        SearchConfig { sims: 64, time: None, c_puct: 1.5, fpu: 0.2, dirichlet_alpha: 0.0, dirichlet_frac: 0.0, max_depth: 64 }
+        SearchConfig { sims: 64, time: None, c_puct: 1.5, fpu: 0.2, fpu_visits: 1.0, dirichlet_alpha: 0.0, dirichlet_frac: 0.0, max_depth: 64, points_w: 0.0, place_w: 1.0, prior_temp: 1.0, reroll: false }
     }
 }
 
@@ -144,8 +189,9 @@ pub struct RootStats {
     pub q: [f32; N_ACTIONS],
     /// Root priors as evaluated (before noise).
     pub prior: [f32; N_ACTIONS],
-    /// Network value of the root state.
+    /// Network value of the root state (placement utility) and its predicted points return.
     pub value: f32,
+    pub ret: f32,
     pub legal: u8,
 }
 
@@ -336,6 +382,20 @@ pub fn terminal_utilities(game: &Game, out: &mut [f32]) {
     }
 }
 
+/// `P^(1 / T)`, renormalised (illegal actions stay at zero).
+fn temper(prior: &mut [f32; N_ACTIONS], temp: f32) {
+    if temp == 1.0 || temp <= 0.0 {
+        return;
+    }
+    for p in prior.iter_mut().filter(|p| **p > 0.0) {
+        *p = p.powf(1.0 / temp);
+    }
+    let sum: f32 = prior.iter().sum();
+    if sum > 0.0 {
+        prior.iter_mut().for_each(|p| *p /= sum);
+    }
+}
+
 fn gamma_sample(alpha: f64, rng: &mut Rng64) -> f64 {
     if alpha < 1.0 {
         let u = rng.next_f64().max(1e-300);
@@ -369,7 +429,8 @@ pub struct Search {
     scratch: Option<Game>,
     rng: Rng64,
     evals: Vec<Eval>,
-    paths: Vec<Vec<(u32, u8)>>,
+    /// Per searcher: node, action, points made by the step (in units of [`POINTS`]).
+    paths: Vec<Vec<(u32, u8, f32)>>,
 }
 
 impl Search {
@@ -389,7 +450,18 @@ impl Search {
         let prior_sum: f32 = (0..N_ACTIONS).filter(|&a| legal & (1 << a) != 0).map(|a| nd.prior[a]).sum();
         let uniform = prior_sum < 1e-6;
         let nlegal = legal.count_ones() as f32;
-        let fpu_q = nd.value - self.config.fpu;
+        // With points the reference is the mean of what the node's simulations brought, which
+        // cancels most of the network's error in `ret` (larger than a pellet), and of `fpu_visits`
+        // virtual visits worth the network's value. Without those the reference falls one for one
+        // with the only move visited, and a near-certain prior is followed into a capture.
+        let visited: u32 = (0..N_ACTIONS).filter(|&a| legal & (1 << a) != 0).map(|a| nd.n[a]).sum();
+        let base = if self.config.points_w > 0.0 && visited > 0 {
+            let sum = (0..N_ACTIONS).filter(|&a| legal & (1 << a) != 0).map(|a| nd.w[a]).sum::<f32>();
+            (self.config.fpu_visits * nd.value + sum) / (self.config.fpu_visits + visited as f32)
+        } else {
+            nd.value
+        };
+        let fpu_q = base - self.config.fpu;
         let mut best = (f32::NEG_INFINITY, 0usize);
         for a in 0..N_ACTIONS {
             if legal & (1 << a) == 0 {
@@ -438,7 +510,7 @@ impl Search {
         }
         let nd = &mut self.trees[k][node as usize];
         nd.prior = prior;
-        nd.value = eval.value;
+        nd.value = if self.config.points_w > 0.0 { self.config.points_w * eval.ret + self.config.place_w * eval.value } else { eval.value };
         nd.expanded = true;
     }
 
@@ -476,9 +548,13 @@ impl Search {
         for (k, &i) in searchers.iter().enumerate() {
             let legal = legal_mask(root, i);
             if !root.game_over {
-                self.expand(k, 0, &root_eval[k], legal, noise);
+                // `RootStats::prior` stays the network's own: the visits that temperature and noise
+                // bought are both pruned from the policy target unless their `Q` earns them.
+                let mut e = root_eval[k];
+                temper(&mut e.prior, self.config.prior_temp);
+                self.expand(k, 0, &e, legal, noise);
             }
-            roots.push(RootStats { animal: i, prior: root_eval[k].prior, value: if root.game_over { root_values[i] } else { root_eval[k].value }, legal, ..RootStats::default() });
+            roots.push(RootStats { animal: i, prior: root_eval[k].prior, value: if root.game_over { root_values[i] } else { root_eval[k].value }, ret: root_eval[k].ret, legal, ..RootStats::default() });
         }
         if root.game_over {
             result.roots = roots;
@@ -495,6 +571,9 @@ impl Search {
         let mut acts = [0usize; MAX_ANIMALS];
         let mut order: Vec<usize> = (0..na).collect();
         let mut values = [0.0f32; MAX_ANIMALS];
+        let mut returns = [0.0f32; MAX_ANIMALS];
+        let mut before = [0i32; MAX_ANIMALS];
+        let (points_w, place_w) = (self.config.points_w, self.config.place_w);
         let loop_start = Instant::now();
         loop {
             if self.config.sims > 0 && result.sims >= self.config.sims {
@@ -511,6 +590,9 @@ impl Search {
                 break;
             }
             scratch.clone_from(root);
+            if self.config.reroll {
+                scratch.rng = DotNetRandom::new(self.rng.next_u64() as i32);
+            }
             for k in 0..ns {
                 cur[k] = 0;
                 self.paths[k].clear();
@@ -520,6 +602,7 @@ impl Search {
             loop {
                 if scratch.game_over {
                     terminal_utilities(&scratch, &mut values);
+                    returns = [0.0; MAX_ANIMALS];
                     terminal = true;
                     break;
                 }
@@ -529,12 +612,14 @@ impl Search {
                     result.evals += 1;
                     for k in 0..ns {
                         let i = searchers[k];
-                        let e = self.evals[k];
+                        let mut e = self.evals[k];
+                        temper(&mut e.prior, self.config.prior_temp);
                         if !self.trees[k][cur[k] as usize].expanded {
                             let legal = legal_mask(&scratch, i);
                             self.expand(k, cur[k], &e, legal, false);
                         }
                         values[i] = e.value;
+                        returns[i] = e.ret;
                     }
                     terminal = false;
                     break;
@@ -550,10 +635,14 @@ impl Search {
                         scratch.enqueue(i, cmd);
                     }
                 }
+                for i in 0..na {
+                    before[i] = scratch.animals[i].score;
+                }
                 scratch.tick();
                 for k in 0..ns {
                     let a = acts[searchers[k]];
-                    self.paths[k].push((cur[k], a as u8));
+                    let made = (scratch.animals[searchers[k]].score - before[searchers[k]]) as f64 / POINTS;
+                    self.paths[k].push((cur[k], a as u8, made as f32));
                     let child = self.trees[k][cur[k] as usize].child[a];
                     cur[k] = if child == NONE {
                         let id = self.trees[k].len() as u32;
@@ -568,8 +657,11 @@ impl Search {
             }
             // Back up.
             for k in 0..ns {
-                let v = values[searchers[k]];
-                for &(node, a) in &self.paths[k] {
+                let placed = if points_w > 0.0 { place_w * values[searchers[k]] } else { values[searchers[k]] };
+                let mut ret = returns[searchers[k]];
+                for &(node, a, made) in self.paths[k].iter().rev() {
+                    ret = made + GAMMA as f32 * ret;
+                    let v = if points_w > 0.0 { points_w * ret + placed } else { placed };
                     let nd = &mut self.trees[k][node as usize];
                     nd.n[a as usize] += 1;
                     nd.w[a as usize] += v;
@@ -596,6 +688,25 @@ impl Search {
         result
     }
 
+    /// The most visited line of searcher `k` after the last search: its actions with their visits,
+    /// down to the last one tried at least `min_visits` times (for explaining a decision).
+    pub fn main_line(&self, k: usize, min_visits: u32) -> Vec<(usize, u32)> {
+        let mut line = Vec::new();
+        let Some(tree) = self.trees.get(k).filter(|t| !t.is_empty()) else {
+            return line;
+        };
+        let mut node = 0usize;
+        loop {
+            let nd = &tree[node];
+            let a = (0..N_ACTIONS).max_by_key(|&a| nd.n[a]).unwrap_or(0);
+            if nd.n[a] < min_visits.max(1) || nd.child[a] == NONE {
+                return line;
+            }
+            line.push((a, nd.n[a]));
+            node = nd.child[a] as usize;
+        }
+    }
+
     /// Number of nodes in searcher `k`'s tree after the last search.
     pub fn tree_size(&self, k: usize) -> usize {
         self.trees.get(k).map_or(0, |t| t.len())
@@ -615,7 +726,7 @@ mod tests {
     impl Evaluator for Fixed {
         fn evaluate(&mut self, _game: &Game, animals: &[usize], out: &mut [Eval]) {
             for k in 0..animals.len() {
-                out[k] = Eval { prior: self.prior, value: self.value };
+                out[k] = Eval { prior: self.prior, value: self.value, ret: 0.0 };
             }
         }
     }
@@ -672,7 +783,7 @@ mod tests {
                         1 | 2 => -0.2,
                         _ => 0.0,
                     };
-                    out[k] = Eval { prior: [0.25, 0.25, 0.25, 0.25, 0.0], value: v };
+                    out[k] = Eval { prior: [0.25, 0.25, 0.25, 0.25, 0.0], value: v, ret: 0.0 };
                 }
             }
         }
@@ -759,6 +870,149 @@ mod tests {
         assert!(r.roots[0].visits[USE] > 0);
     }
 
+    /// With `points_w`, a root action's `Q` is the mean over its simulations of the discounted
+    /// points made on the way (the engine's score changes) plus the discounted leaf return.
+    #[test]
+    fn points_value_is_the_discounted_score_change_plus_the_leaf() {
+        struct Leaf([f32; N_ACTIONS]);
+        impl Evaluator for Leaf {
+            fn evaluate(&mut self, _game: &Game, animals: &[usize], out: &mut [Eval]) {
+                for o in out.iter_mut().take(animals.len()) {
+                    *o = Eval { prior: self.0, value: 0.5, ret: 2.0 };
+                }
+            }
+        }
+        let mut game = Game::new(&Settings::competition(), 5);
+        game.tick();
+        let me = 0;
+        let cfg = SearchConfig { sims: 1, max_depth: 1, points_w: 10.0, place_w: 3.0, ..SearchConfig::default() };
+        let mut search = Search::new(cfg, 1);
+        let mut checked = 0;
+        let mut walk = Rng64::new(4);
+        for _ in 0..60 {
+            // The prior sends the single simulation along a random walk that never turns back.
+            let mut leaf = Leaf([0.0; N_ACTIONS]);
+            leaf.0[default_fixed_action(&game, me, &mut walk)] = 1.0;
+            let res = search.run(&game, &[me], &mut leaf, false);
+            let r = res.root(me).unwrap();
+            let a = r.best();
+            // The same single step by hand (the other animals keep going, as in the search).
+            let mut g = game.clone();
+            let mut rng = Rng64::new(1);
+            for i in 0..4 {
+                let act = if i == me { a } else { default_fixed_action(&g, i, &mut rng) };
+                if let Some(c) = command_for(&g, i, act) {
+                    g.enqueue(i, c);
+                }
+            }
+            g.tick();
+            let made = (g.animals[me].score - game.animals[me].score) as f64 / POINTS;
+            let want = 10.0 * (made + GAMMA * 2.0) + 3.0 * 0.5;
+            assert!((r.q[a] as f64 - want).abs() < 1e-4, "Q {} vs {want}", r.q[a]);
+            checked += (made > 0.0) as u32;
+            game = g;
+        }
+        assert!(checked > 10, "only {checked} steps made points");
+    }
+
+    /// Points alone (uniform priors, a network that knows nothing) make the search eat: the mean
+    /// score after 150 ticks is far above that of the placement-only search.
+    #[test]
+    fn points_make_the_search_eat_without_a_trained_network() {
+        let play = |points_w: f32| -> i32 {
+            let mut game = Game::new(&Settings::competition(), 8);
+            let mut ev = Fixed { prior: [0.2; N_ACTIONS], value: 0.0 };
+            let mut search = Search::new(SearchConfig { sims: 48, points_w, ..SearchConfig::default() }, 3);
+            game.tick();
+            for _ in 0..150 {
+                let res = search.run(&game, &[0, 1, 2, 3], &mut ev, false);
+                for r in &res.roots {
+                    if let Some(c) = command_for(&game, r.animal, r.best()) {
+                        game.enqueue(r.animal, c);
+                    }
+                }
+                game.tick();
+            }
+            game.animals.iter().map(|a| a.score).sum()
+        };
+        let (without, with) = (play(0.0), play(10.0));
+        assert!(with > 3 * without.max(1000), "points search {with}, placement search {without}");
+    }
+
+    /// The policy is almost certain of a move after which the outlook collapses (a zookeeper is
+    /// there). The search has to try another move; with the mean of the visited moves alone as the
+    /// first-play reference, the alternatives fall together with the bad move and stay unvisited.
+    #[test]
+    fn a_near_certain_move_that_turns_bad_is_abandoned() {
+        struct Trap {
+            prior: [f32; N_ACTIONS],
+            start: (i32, i32),
+            bad: (i32, i32),
+        }
+        impl Evaluator for Trap {
+            fn evaluate(&mut self, game: &Game, animals: &[usize], out: &mut [Eval]) {
+                for (k, &i) in animals.iter().enumerate() {
+                    let a = &game.animals[i];
+                    let step = (a.x - self.start.0, a.y - self.start.1);
+                    out[k] = Eval { prior: self.prior, value: 0.0, ret: if step == self.bad { -1.0 } else { 0.0 } };
+                }
+            }
+        }
+        let mut game = Game::new(&Settings::competition(), 5);
+        let mut walk = Rng64::new(9);
+        while (legal_mask(&game, 0) & 0xf).count_ones() < 3 || game.tick < 5 {
+            let a = default_fixed_action(&game, 0, &mut walk);
+            if let Some(c) = command_for(&game, 0, a) {
+                game.enqueue(0, c);
+            }
+            game.tick();
+        }
+        let bad = (0..4).find(|d| legal_mask(&game, 0) & (1 << d) != 0).unwrap();
+        let mut prior = [0.0025f32; N_ACTIONS];
+        prior[bad] = 0.99;
+        let a = &game.animals[0];
+        let best = |fpu_visits: f32| {
+            let mut ev = Trap { prior, start: (a.x, a.y), bad: [(0, -1), (0, 1), (-1, 0), (1, 0)][bad] };
+            let cfg = SearchConfig { sims: 64, max_depth: 1, points_w: 10.0, fpu_visits, ..SearchConfig::default() };
+            Search::new(cfg, 1).run(&game, &[0], &mut ev, false).roots[0].clone()
+        };
+        assert_eq!(best(0.0).visits[bad], 64, "the case this guards against");
+        let r = best(SearchConfig::default().fpu_visits);
+        assert!(r.best() != bad && r.visits[bad] < 8, "still {} of 64 visits on the bad move", r.visits[bad]);
+    }
+
+    /// A prior temperature makes a certain policy try its second choice; the policy target keeps
+    /// those visits only when their `Q` earns them.
+    #[test]
+    fn prior_temperature_explores_but_does_not_flatten_the_target() {
+        let mut game = Game::new(&Settings::competition(), 5);
+        let mut walk = Rng64::new(9);
+        // A state with at least three ways to go.
+        while legal_mask(&game, 0).count_ones() < 3 || game.tick < 5 {
+            let a = default_fixed_action(&game, 0, &mut walk);
+            if let Some(c) = command_for(&game, 0, a) {
+                game.enqueue(0, c);
+            }
+            game.tick();
+        }
+        let legal = legal_mask(&game, 0);
+        let first = (0..4).find(|a| legal & (1 << a) != 0).unwrap();
+        let mut prior = [0.001f32; N_ACTIONS];
+        prior[first] = 0.996;
+        let visits = |prior_temp: f32| {
+            let mut ev = Fixed { prior, value: 0.0 };
+            let cfg = SearchConfig { sims: 200, max_depth: 1, fpu: 0.0, points_w: 1e-6, place_w: 1.0, prior_temp, ..SearchConfig::default() };
+            let res = Search::new(cfg, 1).run(&game, &[0], &mut ev, true);
+            let r = res.roots[0].clone();
+            assert_eq!(r.prior, prior, "the root keeps the network's own prior");
+            (200 - r.visits[first], 1.0 - r.pruned_policy(1.5)[first])
+        };
+        let (plain, _) = visits(1.0);
+        let (tempered, kept) = visits(3.0);
+        assert!(tempered > plain + 20, "temperature 3 gave {tempered} visits to other moves, temperature 1 {plain}");
+        assert!(kept < 0.03, "{kept:.3} of the target sits on moves that only the temperature bought");
+    }
+
     /// Policy-target pruning: visits a child got beyond what the un-noised PUCT bound justifies
     /// are removed; a child whose Q beats the best child's bound keeps them; the best child and
     /// unvisited children are untouched.
@@ -766,7 +1020,7 @@ mod tests {
     fn pruning_removes_visits_the_noise_bought() {
         // Raw prior 0.9 / 0.05 / 0.05 (legal: up, down, left); noise sent 7 and 3 visits to the
         // weak moves, whose Q is no better than the best move's.
-        let r = RootStats { animal: 0, visits: [22, 7, 3, 0, 0], q: [0.30, 0.28, 0.25, 0.0, 0.0], prior: [0.9, 0.05, 0.05, 0.0, 0.0], value: 0.3, legal: 0b00111 };
+        let r = RootStats { animal: 0, visits: [22, 7, 3, 0, 0], q: [0.30, 0.28, 0.25, 0.0, 0.0], prior: [0.9, 0.05, 0.05, 0.0, 0.0], value: 0.3, legal: 0b00111, ..RootStats::default() };
         let k = 1.5 * 32f32.sqrt();
         let bound = 0.30 + k * 0.9 / 23.0;
         let keep = |q: f32| (k * 0.05 / (bound - q) - 1.0).ceil().max(0.0) as u32;
@@ -793,7 +1047,7 @@ mod tests {
             fn evaluate(&mut self, game: &Game, animals: &[usize], out: &mut [Eval]) {
                 for (k, &i) in animals.iter().enumerate() {
                     let a = &game.animals[i];
-                    out[k] = Eval { prior: [0.6, 0.2, 0.1, 0.1, 0.0], value: ((a.x * 7 + a.y * 3) % 11) as f32 / 11.0 - 0.5 };
+                    out[k] = Eval { prior: [0.6, 0.2, 0.1, 0.1, 0.0], value: ((a.x * 7 + a.y * 3) % 11) as f32 / 11.0 - 0.5, ret: 0.0 };
                 }
             }
         }

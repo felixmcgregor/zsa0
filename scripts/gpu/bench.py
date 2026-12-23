@@ -3,8 +3,8 @@
 
 (a) PyTorch training steps/s of the tiny/small/medium nets at realistic batch sizes: the step
     of `train.py` (batches from the f16 arrays, mirror augmentation, AdamW, gradient clipping),
-    in fp32 and on CUDA also with AMP (`TrainConfig.amp = "auto"`: bf16, or fp16 with a loss
-    scaler), which is what the campaign uses there;
+    in fp32 and on CUDA also with AMP (bf16, or fp16 with a loss scaler where the GPU has no bf16);
+    the campaign's `amp = "auto"` uses bf16 where the GPU has it and fp32 elsewhere;
 (b) batched inference evals/s vs batch size (PyTorch on the device), next to the Rust CPU
     kernels the bot uses (one thread);
 (c) end-to-end self-play throughput vs game threads (up to 4 x cores: a batched game thread
@@ -42,7 +42,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
 from zsa0.az.backend import MAX_GAME_THREADS, cpu_count  # noqa: E402
-from zsa0.az.config import NET_PRESETS, TrainConfig, gpu_config  # noqa: E402
+from zsa0.az.config import N_AUX, NET_PRESETS, TrainConfig, gpu_config  # noqa: E402
 from zsa0.az.gpu import amp_dtype, native_bf16  # noqa: E402
 from zsa0.az.export import export_model, randomize_bn  # noqa: E402
 from zsa0.az.model import AzNet  # noqa: E402
@@ -85,7 +85,7 @@ def synthetic_dataset(net, n: int, seed: int = 0):
         legal=rng.integers(1, 32, size=n).astype(np.uint8) | 1,
         policy_weight=(rng.random(n) < 0.8).astype(np.float32),
         placement=rng.integers(0, 4, size=n).astype(np.uint8),
-        aux=rng.random((n, 3)).astype(np.float32),
+        aux=rng.random((n, N_AUX)).astype(np.float32),
         meta=np.zeros((n, 4), dtype=np.int32),
         game_uid=np.zeros(n, dtype=np.int64),
         layout={},
@@ -97,7 +97,7 @@ def bench_training(device: torch.device, nets: list[str], batches: list[int], se
     from zsa0.az.train import STATS_EVERY, _batch, losses
 
     torch.set_num_threads(threads)  # as train.py: TrainConfig.threads
-    amps = ["off", "auto"] if device.type == "cuda" else ["off"]
+    amps = ["off", "bf16" if native_bf16(device) else "fp16"] if device.type == "cuda" else ["off"]
     rows = []
     for name in nets:
         net = NET_PRESETS[name]
@@ -160,7 +160,7 @@ def bench_inference(device: torch.device, models: dict[str, Path], batches: list
 
     rows = []
     for name, path in models.items():
-        amps = ["off"] + (["auto"] if device.type == "cuda" else [])
+        amps = ["off"] + (["bf16" if native_bf16(device) else "fp16"] if device.type == "cuda" else [])
         for amp in amps:
             b = Batcher(path, device=str(device), max_batch=max(batches), amp=amp, threads=torch_threads)
             cfg = b.cfg
@@ -218,7 +218,7 @@ def bench_selfplay(device: torch.device, models: dict[str, Path], threads: list[
                        "games_per_hour": res["ticks_per_s"] * 3600 / TICKS_PER_GAME, "mean_depth": res["mean_depth"],
                        "sims": sims, "fast_sims": fast_sims}  # fmt: skip
                 if rep:
-                    row.update(mean_batch_rows=rep["mean_batch_rows"], busy_share=rep["busy_share"], evals_per_s=rep["evals_per_s"],
+                    row.update(amp=rep["amp"], mean_batch_rows=rep["mean_batch_rows"], busy_share=rep["busy_share"], evals_per_s=rep["evals_per_s"],
                                producer_wait_share=rep["producer_wait_s"] / max(res["elapsed_s"] * t, 1e-9),
                                gpu_util_mean=rep.get("gpu_util_mean"), hint=rep["hint"])  # fmt: skip
                 log(f"  selfplay {name:6s} {t:3d} threads {backend:7s}: {row['sims_per_s']:9.0f} sims/s "
@@ -234,7 +234,9 @@ def generation_minutes(train: list[dict], sp: list[dict]) -> Optional[dict]:
     cfg = gpu_config()
     tiny = [r for r in sp if r["net"] == "tiny"]
     cpu = [r["sims_per_s"] for r in tiny if r["backend"] == "cpu"]
-    steps = [r["steps_per_s"] for r in train if r["net"] == "tiny" and r["batch"] == cfg.train.batch_size]
+    # At the precision the campaign trains in (`amp = "auto"`): fp32, or bf16 where the GPU has it.
+    steps = [r["steps_per_s"] for r in train if r["net"] == "tiny" and r["batch"] == cfg.train.batch_size
+             and r["amp"] in ("fp32", "bf16")]  # fmt: skip
     if not tiny or not cpu or not steps:
         return None
     gate_sims = cfg.gate.games * TICKS_PER_GAME * 4 * cfg.gate.sims
@@ -275,9 +277,11 @@ def recommend(train: list[dict], infer: list[dict], sp: list[dict], device: torc
         lines.append("No CUDA device: the batched backend ran PyTorch on the CPU (a correctness/plumbing check); on this "
                      "machine use the CPU self-play backend (zs-az-selfplay) and expect GPU numbers to differ.")  # fmt: skip
     if rec:
+        # Per net, where both backends were measured.
+        rec["selfplay_backend"] = {n: ("torch" if r["batched_vs_cpu"] > 1.0 else "rust") if r["batched_vs_cpu"] else None
+                                   for n, r in rec.items()}  # fmt: skip
         tiny = rec.get("tiny")
         backend = "torch" if device.type == "cuda" and tiny and (tiny["batched_vs_cpu"] or 2) > 1.0 else "rust"
-        rec["selfplay_backend"] = backend
         if tiny:
             rec["campaign_flags"] = (f"--selfplay-backend torch --game-threads {tiny['threads']} --max-batch {tiny['max_batch']}"
                                      if backend == "torch" else "--selfplay-backend rust")  # fmt: skip

@@ -11,6 +11,7 @@ mirror-symmetric. Transposition is not a map symmetry and is never used.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,9 +34,9 @@ class Dataset:
     legal: np.ndarray  # uint8 [N]
     policy_weight: np.ndarray  # float32 [N]
     placement: np.ndarray  # uint8 [N]
-    aux: np.ndarray  # float32 [N, 3]
+    aux: np.ndarray  # float32 [N, 4]
     meta: np.ndarray  # int32 [N, 4]: game, tick, animal, source
-    game_uid: np.ndarray  # int64 [N]: unique per shard file (holdout split key)
+    game_uid: np.ndarray  # int64 [N]: `game_key` of the shard file (holdout split key)
     layout: dict
 
     def __len__(self) -> int:
@@ -60,6 +61,13 @@ def read_shard(path: Path | str) -> tuple[dict[str, np.ndarray], dict]:
     tensors, meta = safetensors.load(path)
     info = json.loads(meta.get("zsaz", "{}"))
     return tensors, info
+
+
+def game_key(path: Path) -> int:
+    """A 63-bit id of a shard's game from its directory and file name (`gen003/g000017...`): the
+    same in every generation, whatever else is in the replay window."""
+    h = hashlib.blake2b(f"{path.parent.name}/{path.name}".encode(), digest_size=8)
+    return int.from_bytes(h.digest(), "little") >> 1
 
 
 def shard_files(dirs: Iterable[Path | str]) -> list[Path]:
@@ -110,7 +118,7 @@ def load_dirs(
     layout = None
     side = None
     bad: list[str] = []
-    for uid, f in enumerate(files):
+    for f in files:
         try:
             t, info = read_shard(f)
         except Exception as e:  # noqa: BLE001 - any unreadable file is skipped and named
@@ -124,7 +132,7 @@ def load_dirs(
         n = t["legal"].shape[0]
         for k, v in t.items():
             parts.setdefault(k, []).append(v)
-        uids.append(np.full(n, uid, dtype=np.int64))
+        uids.append(np.full(n, game_key(f), dtype=np.int64))
     if not uids:
         raise ValueError(f"no readable shard in {dirs} ({len(bad)} failed; first: {bad[0]})")
     cat = {k: np.concatenate(v) for k, v in parts.items()}
@@ -137,21 +145,30 @@ def load_dirs(
     return ds
 
 
+def _unit_hash(game: int, seed: int) -> float:
+    h = hashlib.blake2b(f"{seed}:{game}".encode(), digest_size=8)
+    return int.from_bytes(h.digest(), "little") / 2**64
+
+
 def split_by_game(
     ds: Dataset, holdout_fraction: float, seed: int = 0
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Train / held-out sample indices; whole games go to one side, and the held-out games
-    are drawn separately from each data source (self-play, teacher) so both are measured."""
-    rng = np.random.default_rng(seed)
+    """Train / held-out sample indices; whole games go to one side, separately for each data
+    source (self-play, teacher) so both are measured. A game is held out by a hash of its own id,
+    so it stays held out in every generation: with a fresh draw per generation, over half of the
+    held-out games of generation 3 had been trained on before (each net starts from the last one)."""
     hold_games: list[int] = []
     sources = ds.meta[:, 3]
     for src in np.unique(sources):
         games = np.unique(ds.game_uid[sources == src])
-        n_hold = int(round(len(games) * holdout_fraction))
-        if holdout_fraction > 0 and len(games) > 1:
-            n_hold = max(1, min(n_hold, len(games) - 1))
-        if n_hold:
-            hold_games += rng.choice(games, size=n_hold, replace=False).tolist()
+        if holdout_fraction <= 0 or len(games) < 2:
+            continue
+        u = np.array([_unit_hash(int(g), seed) for g in games])
+        chosen = u < holdout_fraction
+        # At least one game on each side.
+        chosen[np.argmin(u)] = True
+        chosen[np.argmax(u)] = False
+        hold_games += games[chosen].tolist()
     hold = np.isin(ds.game_uid, hold_games)
     return np.flatnonzero(~hold), np.flatnonzero(hold)
 

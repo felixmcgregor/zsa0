@@ -9,7 +9,7 @@
 //! head input = [mean over the crop, max over the crop, centre cell, up, down, left, right
 //!               neighbour cells] (7C) ++ ReLU(Linear(scalars)) (E)
 //! h = ReLU(Linear(7C + E -> H))
-//! policy = Linear(H -> 5)   value = Linear(H -> 4) (placement logits)   aux = Linear(H -> 3)
+//! policy = Linear(H -> 5)   value = Linear(H -> 4) (placement logits)   aux = Linear(H -> 4)
 //! ```
 //!
 //! Batch norm is folded into the convolutions by the exporter, so a file holds only conv
@@ -34,7 +34,9 @@ use crate::features::{FEATURE_VERSION, N_ACTIONS, N_SCALARS};
 use crate::kernels;
 
 pub const N_VALUE: usize = 4;
-pub const N_AUX: usize = 3;
+/// Aux outputs: score gain over the next 20 and 100 ticks (transformed), capture within 20 ticks
+/// (logit), discounted points to come ([`NetOut::ret`]).
+pub const N_AUX: usize = 4;
 /// Placement utilities (1st .. 4th): the expected value of these is the value the search uses.
 pub const PLACEMENT_UTILITY: [f32; 4] = [1.0, 1.0 / 3.0, -1.0 / 3.0, -1.0];
 
@@ -178,6 +180,11 @@ impl NetOut {
             *v /= sum;
         }
         p
+    }
+
+    /// Predicted discounted points to come, in units of `search::POINTS` (`selfplay::returns`).
+    pub fn ret(&self) -> f32 {
+        self.aux[3]
     }
 
     /// Expected placement utility in `[-1, 1]`.

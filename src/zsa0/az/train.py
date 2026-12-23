@@ -7,14 +7,16 @@ Losses (weights in `LossWeights`):
   `policy_weight` (0 for fast searches); teacher samples are scaled by `teacher_policy_weight`
   and, with `teacher_max_share`, subsampled to that share of the data (`shards.cap_teacher`);
 * value: cross-entropy of the 4-way placement head against the final place;
-* aux: Huber on the two score-gain targets, binary cross-entropy on capture-within-20.
+* aux: Huber on the two score-gain targets, binary cross-entropy on capture-within-20;
+* return: Huber on the discounted points to come (a wide quadratic part, because the search needs
+  its mean and Scavengers and captures are rare, large terms).
 
 AdamW with linear warm-up and cosine decay; random x/y mirrors (`shards.Mirror`) when
 `augment`; held-out games (`holdout_fraction`) give the reported metrics (policy top-1
 agreement with the target's argmax, value cross-entropy / accuracy, aux errors).
 
-On CUDA the network runs under autocast (`TrainConfig.amp`: bf16 where the GPU has it, else fp16
-with a loss scaler; the losses are always fp32), batches are copied from pinned memory without
+On CUDA the network runs under autocast (`TrainConfig.amp`: by default bf16 where the GPU has it,
+else fp32; fp16 uses a loss scaler; the losses are always fp32), batches are copied from pinned memory without
 blocking, and the statistics are read back every `STATS_EVERY` steps instead of every step. The
 CPU path computes the same numbers as without any of this. Files are the same either way: the
 checkpoint holds CPU tensors, so a net trained on a GPU loads on a machine without one.
@@ -92,6 +94,7 @@ def losses(
     gain20 = F.huber_loss(aux[:, 0], b["aux"][:, 0], delta=0.5)
     gain100 = F.huber_loss(aux[:, 1], b["aux"][:, 1], delta=0.5)
     capture = F.binary_cross_entropy_with_logits(aux[:, 2], b["aux"][:, 2])
+    ret = F.huber_loss(aux[:, 3], b["aux"][:, 3], delta=3.0)
     lw = cfg.loss
     total = (
         lw.policy * policy_loss
@@ -99,6 +102,7 @@ def losses(
         + lw.aux_gain20 * gain20
         + lw.aux_gain100 * gain100
         + lw.aux_capture * capture
+        + lw.aux_return * ret
     )
     with torch.no_grad():
         has = w > 0
@@ -125,8 +129,24 @@ def losses(
         "aux_gain20": gain20.detach(),
         "aux_gain100": gain100.detach(),
         "aux_capture": capture.detach(),
+        "aux_return": ret.detach(),
+        # Moments of the return target: `with_return_r2` turns their averages into an R2.
+        "return_mse": F.mse_loss(aux[:, 3], b["aux"][:, 3]).detach(),
+        "return_mean": b["aux"][:, 3].mean(),
+        "return_sq": b["aux"][:, 3].square().mean(),
     }
     return total, stats
+
+
+def with_return_r2(stats: dict[str, float]) -> dict[str, float]:
+    """Replaces the averaged moments of the return target by `return_r2`, the share of its variance
+    that the network explains, over all the samples averaged. (The mean of each batch's own R2 read
+    0.31 where the held-out games' was 0.58: evaluation batches are stretches of one game, and in a
+    quiet stretch the variance is close to zero.)"""
+    s = dict(stats)
+    mse, mean, sq = s.pop("return_mse"), s.pop("return_mean"), s.pop("return_sq")
+    s["return_r2"] = 1.0 - mse / max(sq - mean * mean, 1e-6)
+    return s
 
 
 @torch.no_grad()
@@ -151,7 +171,7 @@ def evaluate(
             sums[k] = sums.get(k, 0.0) + float(v) * wk
             weights[k] = weights.get(k, 0.0) + wk
     model.train()
-    return {k: sums[k] / max(weights[k], 1e-9) for k in sums}
+    return with_return_r2({k: sums[k] / max(weights[k], 1e-9) for k in sums})
 
 
 def per_source(
@@ -283,7 +303,7 @@ def train(
             rec = {
                 "step": step + 1,
                 "lr": lr_at(step, cfg),
-                "train": dict(running),
+                "train": with_return_r2(running),
                 "time_s": time.time() - t_train,
             }
             if len(ho):
@@ -333,7 +353,7 @@ def train(
         "amp": str(amp).replace("torch.", "") if amp else "fp32",
         "holdout": evaluate(model.to(device), ds, ho, cfg, device) if len(ho) else {},
         **per_source(model.to(device), ds, ho, cfg, device),
-        "train_running": running,
+        "train_running": with_return_r2(running),
     }
     (out_dir / "train_result.json").write_text(json.dumps(result, indent=2))
     return result

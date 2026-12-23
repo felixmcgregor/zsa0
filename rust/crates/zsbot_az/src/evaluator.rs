@@ -58,7 +58,7 @@ impl Evaluator for NetEvaluator {
         self.forward(game, animals);
         for (k, &i) in animals.iter().enumerate() {
             let legal = legal_mask(game, i);
-            out[k] = Eval { prior: self.outs[k].priors(legal), value: self.outs[k].utility() };
+            out[k] = Eval { prior: self.outs[k].priors(legal), value: self.outs[k].utility(), ret: self.outs[k].ret() };
         }
     }
 

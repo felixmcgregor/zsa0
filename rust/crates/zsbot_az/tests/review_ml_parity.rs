@@ -102,6 +102,9 @@ fn tracker_features_match_truth_with_az_commands() {
                         }
                     }
                     for k in 0..N_SCALARS {
+                        if names[k] == "pu.eta" || names[k] == "pu.soon" {
+                            continue; // a hidden countdown: `encoder.rs` checks the estimate's error
+                        }
                         let same = (ts[k] - rs[k]).abs() < 1e-6;
                         if estimated_scalar(&names[k]) {
                             let e = est.entry(names[k].clone()).or_default();
@@ -302,6 +305,11 @@ fn azbot_root_inputs_equal_selfplay_recording_path() {
         c_puct: 1.5,
         fpu: 0.2,
         max_depth: 64,
+        points_w: 0.0,
+        place_w: 1.0,
+        prior_temp: 1.0,
+        reroll: false,
+        fpu_visits: 1.0,
         opp: OppModel::Decoupled,
         safety_ms: 10,
         temperature: 0.0,

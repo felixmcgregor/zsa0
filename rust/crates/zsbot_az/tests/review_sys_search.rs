@@ -50,7 +50,7 @@ impl Evaluator for PosEval {
         self.calls += 1;
         for (k, &i) in animals.iter().enumerate() {
             let a = &game.animals[i];
-            out[k] = Eval { prior: self.prior, value: cell_value(a.x, a.y, i as u64) };
+            out[k] = Eval { prior: self.prior, value: cell_value(a.x, a.y, i as u64), ret: 0.0 };
         }
     }
 }
@@ -146,7 +146,7 @@ impl Evaluator for Spy {
                 3 => cell_value(a.x, a.y, 3),
                 _ => -0.9,
             };
-            out[k] = Eval { prior: [0.25, 0.25, 0.25, 0.25, 0.0], value };
+            out[k] = Eval { prior: [0.25, 0.25, 0.25, 0.25, 0.0], value, ret: 0.0 };
         }
     }
     fn fixed_action(&mut self, game: &Game, animal: usize, rng: &mut Rng64) -> usize {

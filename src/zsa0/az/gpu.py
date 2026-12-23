@@ -125,7 +125,10 @@ def native_bf16(device: torch.device) -> bool:
 
 
 def amp_dtype(device: torch.device, amp: str = "auto") -> Optional[torch.dtype]:
-    """Autocast dtype: bf16 on GPUs with native bf16, else fp16; none on the CPU or `off`."""
+    """Autocast dtype; None is full precision. `auto`: bf16 on GPUs with native bf16, else full
+    precision. Before Ampere fp16 is only taken when asked for: on a GTX 1660 Ti (Turing, no tensor
+    cores) it was slower than fp32 for every net and batch size measured, by 1.7-3.2x in training
+    and 1.4-4.3x in inference (`runs/az-gpu/bench-gpu-train-infer.json`)."""
     if device.type != "cuda" or amp == "off":
         return None
     if amp == "bf16":
@@ -134,7 +137,7 @@ def amp_dtype(device: torch.device, amp: str = "auto") -> Optional[torch.dtype]:
         return torch.float16
     if amp != "auto":
         raise ValueError(f"amp {amp!r}: use auto, bf16, fp16 or off")
-    return torch.bfloat16 if native_bf16(device) else torch.float16
+    return torch.bfloat16 if native_bf16(device) else None
 
 
 def fuse_bn(model: AzNet) -> AzNet:
@@ -307,7 +310,7 @@ class Batcher:
         return out
 
     def forward_numpy(self, planes: np.ndarray, scalars: np.ndarray) -> np.ndarray:
-        """Raw outputs `[n, 12]` for inputs `[n, P, S, S]`, `[n, F]` (in chunks of `max_batch`)."""
+        """Raw outputs `[n, 13]` for inputs `[n, P, S, S]`, `[n, F]` (in chunks of `max_batch`)."""
         n = scalars.shape[0]
         out = np.empty((n, OUT_WIDTH), dtype=np.float32)
         slot = self.slots[0]

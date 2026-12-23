@@ -4,12 +4,12 @@
 //! | tensor          | dtype | shape            | meaning                                              |
 //! |-----------------|-------|------------------|------------------------------------------------------|
 //! | `planes`        | F16   | `[N, P, S, S]`   | spatial input (see `features`)                       |
-//! | `scalars`       | F16   | `[N, 171]`       | scalar input                                         |
+//! | `scalars`       | F16   | `[N, 210]`       | scalar input                                         |
 //! | `policy`        | F32   | `[N, 5]`         | search visit distribution (or the teacher's one-hot) |
 //! | `legal`         | U8    | `[N]`            | legal-action bit mask                                |
 //! | `policy_weight` | F32   | `[N]`            | 0 = no policy target (fast search, unknown action)   |
 //! | `placement`     | U8    | `[N]`            | final place 0..3 (value target)                      |
-//! | `aux`           | F32   | `[N, 3]`         | score gain next 20 / 100 ticks (transformed), capture within 20 |
+//! | `aux`           | F32   | `[N, 4]`         | score gain next 20 / 100 ticks (transformed), capture within 20, discounted points to come |
 //! | `meta`          | I32   | `[N, 4]`         | game index, tick, animal, source (0 self-play, 1 teacher) |
 //!
 //! `__metadata__["zsaz"]` is a JSON object (format, feature layout incl. the augmentation
@@ -25,7 +25,7 @@ use serde_json::{json, Value};
 use crate::features::{N_ACTIONS, N_SCALARS};
 use crate::net::{f16_to_f32, f32_to_f16, N_AUX};
 
-pub const SHARD_FORMAT: &str = "zsaz-shard-1";
+pub const SHARD_FORMAT: &str = "zsaz-shard-2";
 
 pub const SOURCE_SELFPLAY: i32 = 0;
 pub const SOURCE_TEACHER: i32 = 1;
@@ -194,7 +194,7 @@ mod tests {
             let planes: Vec<f32> = (0..pl).map(|i| ((i + k) % 3) as f32 * 0.5).collect();
             let scalars: Vec<f32> = (0..N_SCALARS).map(|i| (i as f32 - 80.0) / 100.0).collect();
             s.push(&planes, &scalars, &[0.1, 0.2, 0.3, 0.4, 0.0], 0b1111, k as f32, [7, k as i32, 2, 0]);
-            s.set_targets(k, (k % 4) as u8, [0.5, -0.25, 1.0]);
+            s.set_targets(k, (k % 4) as u8, [0.5, -0.25, 1.0, 1.75]);
         }
         let dir = std::env::temp_dir().join(format!("zsaz-shard-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

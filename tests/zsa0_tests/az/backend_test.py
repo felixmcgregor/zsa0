@@ -79,8 +79,8 @@ def test_the_thread_limit_is_the_generators():
 
 
 def test_the_window_that_fits_in_memory():
-    # A tiny-net sample is 4,034 bytes: 15 planes of 11 x 11 and 171 scalars at 2 bytes, plus 62.
-    assert backend.samples_that_fit(NET_PRESETS["tiny"], 10 * 4034 * 1000) == 4000
+    # A tiny-net sample is 4,112 bytes: 15 planes of 11 x 11 and 210 scalars at 2 bytes, plus 62.
+    assert backend.samples_that_fit(NET_PRESETS["tiny"], 10 * 4112 * 1000) == 4000
     assert backend.samples_that_fit(NET_PRESETS["tiny"], None) is None
     if sys.platform == "linux":
         assert backend.available_memory() > 2**20

@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 use zsbot_az::features::{N_ACTIONS, N_SCALARS};
 use zsbot_az::net::{NetOut, N_AUX, N_VALUE};
 
-/// Output row width: policy logits (5) | placement logits (4) | aux (3), as `NetOut`.
+/// Output row width: policy logits (5) | placement logits (4) | aux (4), as `NetOut`.
 pub const OUT_WIDTH: usize = N_ACTIONS + N_VALUE + N_AUX;
 /// Rows per request (one per animal; the search evaluates all four animals of a state).
 pub const MAX_REQUEST_ROWS: usize = zsbot_az::search::MAX_ANIMALS;

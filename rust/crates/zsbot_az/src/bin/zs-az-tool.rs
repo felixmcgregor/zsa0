@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use zsbot_az::features::{self, Encoder, N_SCALARS};
-use zsbot_az::net::{read_safetensors, Net, NetConfig, NetOut, Workspace};
+use zsbot_az::net::{read_safetensors, Net, NetConfig, NetOut, Workspace, N_AUX};
 
 fn arg_value(args: &[String], flag: &str) -> Option<String> {
     args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1).cloned())
@@ -119,8 +119,8 @@ fn parity(args: &[String]) -> i32 {
         for a in 0..4 {
             max_diff[1] = max_diff[1].max((out[k].value[a] - t["value"].1[k * 4 + a]).abs());
         }
-        for a in 0..3 {
-            max_diff[2] = max_diff[2].max((out[k].aux[a] - t["aux"].1[k * 3 + a]).abs());
+        for a in 0..N_AUX {
+            max_diff[2] = max_diff[2].max((out[k].aux[a] - t["aux"].1[k * N_AUX + a]).abs());
         }
     }
     let worst = max_diff.iter().copied().fold(0.0f32, f32::max);

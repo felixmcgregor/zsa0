@@ -24,6 +24,11 @@ path = "src/bin/zs-az-bot.rs"
 name = "zs-az-tool"
 path = "src/bin/zs-az-tool.rs"
 
+[[bin]]
+name = "zs-az-explain"
+path = "src/bin/zs-az-explain.rs"
+required-features = ["sister", "uct", "macro", "beam"]
+
 [dependencies]
 zooscape = { path = "../zooscape" }
 zsbots = { path = "../zsbots" }

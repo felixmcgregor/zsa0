@@ -1,0 +1,132 @@
+{
+  "name": "beam1-repeat",
+  "generations": 17,
+  "net": {
+    "format": "zsaz-net-1",
+    "feature_version": 2,
+    "radius": 5,
+    "planes": 15,
+    "scalars": 210,
+    "channels": 16,
+    "blocks": 1,
+    "embed": 64,
+    "hidden": 128
+  },
+  "teacher": {
+    "spec": "builtin:beam:ms=24",
+    "games": 134,
+    "record_prob": 0.5,
+    "threads": 0,
+    "seed_base": 2000000
+  },
+  "selfplay": {
+    "backend": "auto",
+    "device": "auto",
+    "amp": "auto",
+    "max_batch": 1024,
+    "game_threads": 176,
+    "games": 176,
+    "threads": 0,
+    "sims": 64,
+    "fast_sims": 16,
+    "full_prob": 0.25,
+    "record_prob": 1.0,
+    "fast_record_prob": 0.05,
+    "c_puct": 1.5,
+    "fpu": 0.2,
+    "dirichlet_alpha": 0.5,
+    "dirichlet_frac": 0.25,
+    "max_depth": 64,
+    "points_w": 10.0,
+    "place_w": 1.0,
+    "prior_temp": 1.0,
+    "temperature": 1.0,
+    "temperature_late": 0.3,
+    "temperature_ticks": 50,
+    "max_ticks": null,
+    "opponents": [
+      "builtin:sister-rs"
+    ],
+    "opponent_prob": 0.1,
+    "budget_ms": 150,
+    "seed_base": 1000000,
+    "fpu_visits": 1.0
+  },
+  "train": {
+    "steps": 3000,
+    "batch_size": 1024,
+    "lr": 0.0014,
+    "lr_min": 0.0001,
+    "weight_decay": 0.0001,
+    "warmup_steps": 100,
+    "threads": 4,
+    "device": "auto",
+    "amp": "auto",
+    "augment": true,
+    "holdout_fraction": 0.05,
+    "eval_every": 1000,
+    "seed": 1,
+    "loss": {
+      "policy": 1.0,
+      "value": 1.0,
+      "aux_gain20": 0.25,
+      "aux_gain100": 0.25,
+      "aux_capture": 0.25,
+      "aux_return": 1.0
+    },
+    "teacher_policy_weight": 1.0,
+    "teacher_max_share": null,
+    "max_samples": 1500000
+  },
+  "bootstrap_train": {
+    "steps": 6000,
+    "batch_size": 1024,
+    "lr": 0.0028,
+    "lr_min": 0.0001,
+    "weight_decay": 0.0001,
+    "warmup_steps": 100,
+    "threads": 4,
+    "device": "auto",
+    "amp": "auto",
+    "augment": true,
+    "holdout_fraction": 0.05,
+    "eval_every": 2000,
+    "seed": 1,
+    "loss": {
+      "policy": 1.0,
+      "value": 1.0,
+      "aux_gain20": 0.25,
+      "aux_gain100": 0.25,
+      "aux_capture": 0.25,
+      "aux_return": 1.0
+    },
+    "teacher_policy_weight": 1.0,
+    "teacher_max_share": null,
+    "max_samples": null
+  },
+  "gate": {
+    "games": 0,
+    "sims": 64,
+    "jobs": 1,
+    "max_ticks": null,
+    "seed": 77000,
+    "threshold": 0.0,
+    "confidence": 0.95
+  },
+  "eval": {
+    "games": 0,
+    "opponent": "builtin:sister-rs",
+    "sims": 64,
+    "jobs": 12,
+    "seed": 88000
+  },
+  "window": 5,
+  "keep_teacher_data": true,
+  "teacher_share": 0.25,
+  "teacher_share_decay": 0.5,
+  "target_dir": "rust/target-az",
+  "cargo_features": [
+    "sister",
+    "beam"
+  ]
+}

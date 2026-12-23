@@ -34,7 +34,7 @@ fn rust_forward_matches_pytorch_on_100_inputs() {
         }
         let mut worst = 0.0f32;
         for (j, o) in out.iter().enumerate() {
-            for (name, got, width) in [("policy", &o.policy[..], 5), ("value", &o.value[..], 4), ("aux", &o.aux[..], 3)] {
+            for (name, got, width) in [("policy", &o.policy[..], 5), ("value", &o.value[..], 4), ("aux", &o.aux[..], 4)] {
                 let want = &t[name].1[j * width..(j + 1) * width];
                 for (a, b) in got.iter().zip(want) {
                     worst = worst.max((a - b).abs());

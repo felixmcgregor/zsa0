@@ -25,12 +25,12 @@ def write_fake_shard(path, n, side, seed):
         "legal": np.full(n, 0b01111, np.uint8),
         "policy_weight": np.ones(n, np.float32),
         "placement": rng.integers(0, 4, n).astype(np.uint8),
-        "aux": rng.random((n, 3)).astype(np.float32),
+        "aux": rng.random((n, 4)).astype(np.float32),
         "meta": np.stack(
             [np.full(n, seed), np.arange(n), np.zeros(n), np.zeros(n)], 1
         ).astype(np.int32),
     }
-    info = {"format": "zsaz-shard-1", "side": side, "layout": layout}
+    info = {"format": "zsaz-shard-2", "side": side, "layout": layout}
     safetensors.save(path, tensors, {"zsaz": json.dumps(info)})
 
 

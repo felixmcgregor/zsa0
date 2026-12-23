@@ -1,6 +1,8 @@
 import json
 import subprocess
 
+from pathlib import Path
+
 import numpy as np
 import torch
 
@@ -12,6 +14,7 @@ from zsa0.az.shards import (
     cap_teacher,
     legal_mask_tensor,
     load_dirs,
+    game_key,
     split_by_game,
 )
 
@@ -123,7 +126,7 @@ def synthetic_dataset(n_teacher: int, n_selfplay: int) -> Dataset:
         legal=np.full(n, 0x1F, np.uint8),
         policy_weight=np.ones(n, np.float32),
         placement=np.zeros(n, np.uint8),
-        aux=np.zeros((n, 3), np.float32),
+        aux=np.zeros((n, 4), np.float32),
         meta=meta,
         game_uid=game_uid.astype(np.int64),
         layout={},
@@ -144,3 +147,20 @@ def test_cap_teacher_keeps_the_share_spread_over_all_games():
     assert len(cap_teacher(synthetic_dataset(500, 0), 0.25)) == 500
     assert len(cap_teacher(synthetic_dataset(500, 3_000), 0.25)) == 3_500
     assert int((cap_teacher(ds, 0.0).meta[:, 3] != 0).sum()) == 0
+
+
+def test_held_out_games_stay_held_out_when_the_window_changes():
+    """A net starts from the last generation's weights, so a game must never change sides."""
+    keys = {g: [game_key(Path(f"data/gen{g:03d}/g{i:06d}.safetensors")) for i in range(60)] for g in (1, 2, 3)}
+    assert len({k for v in keys.values() for k in v}) == 180
+
+    def held(gens: tuple[int, ...]) -> tuple[set[int], set[int]]:
+        ds = synthetic_dataset(0, 50 * 60 * len(gens))
+        ds.game_uid = np.repeat([k for g in gens for k in keys[g]], 50)
+        tr, ho = split_by_game(ds, 0.1, seed=1)
+        return set(ds.game_uid[tr].tolist()), set(ds.game_uid[ho].tolist())
+
+    tr12, ho12 = held((1, 2))
+    tr23, ho23 = held((2, 3))
+    assert ho12 and ho23 and not (ho12 & tr23) and not (ho23 & tr12)
+    assert 4 <= len(ho12) <= 24  # about 10% of 120

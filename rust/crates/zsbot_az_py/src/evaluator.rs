@@ -2,7 +2,7 @@
 //! on a GPU or the CPU), through an [`EvalQueue`].
 //!
 //! It is `zsbot_az::evaluator::NetEvaluator` with the forward pass replaced by a queue round
-//! trip: the same [`Encoder`] fills the same `[animals, P, S, S]` / `[animals, 171]` layout on
+//! trip: the same [`Encoder`] fills the same `[animals, P, S, S]` / `[animals, 210]` layout on
 //! the game thread, and the raw outputs come back as [`NetOut`] and become [`Eval`]s through the
 //! same `NetOut::priors(legal)` (softmax over the legal actions) and `NetOut::utility()`
 //! (expected placement utility). The animals that do not search use the same greedy policy.
@@ -74,7 +74,7 @@ impl Evaluator for BatchedEvaluator {
         }
         for (k, &i) in animals.iter().enumerate() {
             let legal = legal_mask(game, i);
-            out[k] = Eval { prior: self.last[k].priors(legal), value: self.last[k].utility() };
+            out[k] = Eval { prior: self.last[k].priors(legal), value: self.last[k].utility(), ret: self.last[k].ret() };
         }
     }
 

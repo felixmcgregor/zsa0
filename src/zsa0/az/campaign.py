@@ -55,6 +55,7 @@ from zsa0.az.config import (
     RUST_DIR,
     CampaignConfig,
     GateConfig,
+    SelfPlayConfig,
     TrainConfig,
 )
 
@@ -146,6 +147,11 @@ def ensure_built(target_dir: Path, features: tuple[str, ...] | list[str] = ()) -
         if not have:
             raise
         logger.warning("cargo build failed ({}); using the existing binaries", e)
+
+
+def search_args(sp: SelfPlayConfig) -> str:
+    """The `builtin:az` options that make gates and evaluations search like self-play."""
+    return f"points={sp.points_w:g},place={sp.place_w:g},ptemp={sp.prior_temp:g},cpuct={sp.c_puct:g},fpu={sp.fpu:g},fpuv={sp.fpu_visits:g}"
 
 
 def az_spec(model: Path, sims: int, extra: str = "") -> str:
@@ -377,6 +383,8 @@ class Campaign:
         dirs, samples = [], 0
         for d in (d for d in newest if d.exists()):
             if max_samples is not None and samples >= max_samples:
+                if d.name == "teacher":
+                    logger.info("self-play fills max_samples ({}): no teacher data in this generation", max_samples)
                 break
             n = shard_totals(d)["total_samples"]
             if dirs and fit is not None and samples + n > fit:
@@ -420,7 +428,8 @@ class Campaign:
             return {"promoted": True, "rule": "always", "games": 0, **names}
         # `sims > 0` is fixed work in the bot (no wall-clock limit), so with `--timing fixed`
         # the outcome does not depend on machine load. Fresh seeds every generation.
-        a, b = az_spec(new, gc.sims), az_spec(best, gc.sims)
+        extra = search_args(self.cfg.selfplay)
+        a, b = az_spec(new, gc.sims, extra), az_spec(best, gc.sims, extra)
         seed = gc.seed + 1000 * g
         res = run_arena(
             self.target,
@@ -441,7 +450,7 @@ class Campaign:
     def evaluate(self, g: int) -> dict:
         ec = self.cfg.eval
         best = self.best()
-        a = az_spec(best, ec.sims)
+        a = az_spec(best, ec.sims, search_args(self.cfg.selfplay))
         res = run_arena(self.target, [a, ec.opponent, ec.opponent, ec.opponent], ec.games, ec.seed,
                         self.dir / "evals" / f"gen{g:03d}", backend.arena_jobs(ec.jobs, ec.games, searching=1),
                         None)  # fmt: skip

@@ -17,8 +17,11 @@ PYTHONPATH=src .venv/bin/python -m zsa0.az.campaign status --name gpu-v1
 
 `setup.sh` prints the last three commands with the flags that suit the machine.
 
-**The CUDA path has never run**: there was no GPU to test it on. Everything around it is tested
-on the CPU, and `setup.sh` runs the GPU tests, so read its summary before starting a long run.
+**The CUDA path first ran on 22 December 2026**, on a laptop with a GeForce GTX 1660 Ti (Turing, 6 GB):
+the GPU tests passed, the GPU's outputs matched the Rust network within the tolerances of
+`python -m zsa0.az.gpu parity`, and a training campaign ran overnight.
+[Measured on a GTX 1660 Ti](#measured-on-a-gtx-1660-ti) has the numbers. Other GPUs are untested, so
+read `setup.sh`'s summary before starting a long run.
 
 Only training changes machine. The competition bot (`builtin:az`, `zs-az-bot`) keeps its
 hand-written Rust CPU inference, and gates and evaluations still play the bot on the CPU.
@@ -27,7 +30,7 @@ hand-written Rust CPU inference, and gates and evaluations still play the bot on
 
 | Step | Where it runs | GPU effect |
 |---|---|---|
-| Training (`train.py`) | PyTorch, on CUDA when available, with mixed precision (`TrainConfig.device`, `amp`) | Large: on the development CPU the tiny net trained at 1-6 steps/s (batch 512, depending on the load), 11-67 min per 4000-step generation. On a GPU it should take minutes at most; `bench.py` measures it |
+| Training (`train.py`) | PyTorch, on CUDA when available, in bf16 where the GPU has it (`TrainConfig.device`, `amp`) | Large: on the development CPU the tiny net trained at 1-6 steps/s (batch 512, depending on the load), 11-67 min per 4000-step generation. On a GPU it should take minutes at most; `bench.py` measures it |
 | Self-play network evaluation | `zsaz` batched evaluator: the game threads stay in Rust, a Python batcher runs one PyTorch forward pass for the states of many games | Up to 3-4x more simulations per CPU core for the tiny net, whose evaluations take 67-77% of the time of CPU self-play: of 0.55-0.7 ms per simulation, search, game simulation and encoding are only 0.13-0.23 ms (development CPU). That is the ceiling, for a GPU that answers at once; `bench.py` measures the real gain. Larger for bigger nets: a batch-4 call costs about 5 ms (small) or 27 ms (medium) on one CPU thread |
 | Self-play search and game simulation | CPU, one game per thread | None. The GPU machine's cores help here |
 | Gates and evaluations (`zs-az-arena`) | CPU, the bot's own inference | None. With the `gpu` preset they use all cores |
@@ -132,9 +135,9 @@ extension into the venv instead, but that copy then goes stale when the source c
 ```
 
 1. **Training:** steps/s of the `train.py` step at batch 512, 1024 and 2048, in fp32 and with
-   mixed precision (bf16, or fp16 before Ampere), which training uses on CUDA by default
-   (`TrainConfig.amp`). If fp32 is faster for the tiny net, set `train.amp` to `off` in the
-   campaign config.
+   mixed precision (bf16, or fp16 before Ampere). The campaign's default, `TrainConfig.amp = "auto"`,
+   is bf16 on GPUs that have it and fp32 on older ones, where fp16 was slower (below). Set
+   `train.amp` in the campaign config to override it.
 2. **Inference:** PyTorch evaluations/s against batch size (4 to 4096), next to the Rust
    kernels on one CPU thread.
 3. **Self-play:** simulations/s and games/hour against the number of game threads (0.5 to 4
@@ -142,7 +145,8 @@ extension into the venv instead, but that copy then goes stale when the source c
    generator. A batched game thread sleeps while its evaluation runs, so the best count is well
    above the number of cores. The searches
    are the same as in self-play (64/16 simulations, playout-cap randomisation), but nothing is
-   recorded.
+   recorded, and each point covers only the first ticks of its games. For the real rate, compare the
+   `games_per_hour` of whole games: `zs-az-selfplay` against `python -m zsa0.az.gpu selfplay`.
 
 At the end it prints a recommendation: the self-play backend, game threads and `--max-batch` as
 campaign flags, and an estimate of the minutes per generation of the `gpu` preset. The full results go to `runs/az-gpu/bench-<host>-<time>.json`.
@@ -158,6 +162,29 @@ plumbing check: PyTorch's overhead per call makes it several times slower than t
 The default of 4 game threads per core has not been measured on a GPU. If the benchmark's best
 count is its largest, try more with `--threads` (at most 256, the generator's limit).
 
+### Measured on a GTX 1660 Ti
+
+Laptop with an NVIDIA GeForce GTX 1660 Ti Mobile (Turing, chip TU116, 1,536 CUDA cores, no Tensor or RT
+cores, no native bf16, 6 GB) and an Intel i7-9750H (6 cores, 12 threads). PyTorch 2.4.1 with CUDA 12.1,
+driver 580. Measured on 23 December 2026 with nothing else running, in fp32.
+
+| | wide (48k weights, the campaign's net) | small | medium |
+|---|---|---|---|
+| Training, batch 512: GPU / CPU steps per second | 126 / 24.4 (**5.2×**) | 51.3 / 6.46 (**7.9×**) | 14.4 / 1.56 (**9.2×**) |
+| Training, batch 1024: GPU / CPU steps per second | 85.5 / 13.2 (**6.5×**) | 27.2 / 2.74 (**9.9×**) | 7.39 / 0.60 (**12×**) |
+| Inference, batch 4096: GPU evaluations per second | 373k | 123k | 27.8k |
+| Inference, Rust on one CPU thread | 33.7k | 5.1k | 1.0k |
+
+- **CPU training** used 6 threads, one per core. For the wide net, all 12 CPU threads together reach 126k
+  evaluations per second in Rust, a third of the GPU.
+- **Whole self-play games** with the campaign's network and settings: 1,886 games per hour on the GPU (176
+  games, 176 game threads) against 1,157 on the CPU (36 games, 12 threads), **1.6×**. The GPU was 33 % busy.
+  The CPU threads that play the games, and the one Python process that feeds the GPU, are the limit.
+- **A whole generation** of 176 games and 3,000 training steps at batch 1024 takes about 6 minutes this
+  way and would take about 13 on the CPU alone.
+- **fp16 is slower than fp32 here:** 1.7 to 3.2 times in training and 2 to 4 times in inference at large
+  batches. `amp = "auto"` therefore means fp32 on GPUs without native bf16.
+
 ## Smoke run
 
 ```sh
@@ -167,7 +194,7 @@ PYTHONPATH=src .venv/bin/python -m zsa0.az.campaign status --name gpu-smoke
 
 The smoke run goes through every step at small scale: behaviour cloning from the greedy bot,
 then three small AlphaZero generations of self-play, training, gate and promotion. It uses at
-most 4 game threads, as on the laptop, but the same backend and mixed precision as the full run, so it
+most 4 game threads, as on the laptop, but the same backend and precision as the full run, so it
 shows whether the GPU path works end to end. In `status`, the self-play steps should say
 `"backend": "torch"` and the training steps `"device": "cuda"`.
 
@@ -222,6 +249,16 @@ c.gate.games = 0
 # c.net = NET_PRESETS['small'].model_copy()
 open('runs/az-gpu/my-config.json', 'w').write(c.model_dump_json(indent=2))"
 PYTHONPATH=src .venv/bin/python -m zsa0.az.campaign run --name gpu-v2 --config runs/az-gpu/my-config.json
+```
+
+**The campaign of 22 December 2026** (`beam1`, results in [RESULTS.md](../RESULTS.md#e-az-campaign)) used the
+wide net, beam search as the teacher and no gate. Its settings are in `scripts/gpu/beam1.json`, in the form
+they had from generation 5 on. To repeat it from the start, or to continue the original on the same machine
+from its last network:
+
+```sh
+PYTHONPATH=src .venv/bin/python -m zsa0.az.campaign run --name beam1-repeat --config scripts/gpu/beam1.json
+PYTHONPATH=src .venv/bin/python -m zsa0.az.campaign run --name beam1
 ```
 
 Before committing to a bigger net, keep the bot's budget in mind: it evaluates the net on one
@@ -312,10 +349,13 @@ campaign command, with N as `nvidia-smi` numbers them. Without that, PyTorch 2.4
 GPU of `nvidia-smi` it uses, and `batched.log` leaves out the utilisation.
 
 **"non-finite ..." errors.** Training or self-play stops when the network gives NaN or infinity,
-rather than spoil the generations after it. Training in fp16 (GPUs before Ampere) can overflow:
-set `train.amp` to `"off"` in the campaign's `config.json` and run the command again.
+rather than spoil the generations after it. Training in fp16 (only when `train.amp` asks for it) can
+overflow: set it to `"auto"` or `"off"` in the campaign's `config.json` and run the command again.
 
-**CUDA not visible.** If `nvidia-smi` fails, the kernel module is not loaded: reboot after a
+**CUDA not visible.** If `nvidia-smi` fails, the kernel module is not loaded. After a kernel update,
+Ubuntu may lack the prebuilt module for the new kernel: install the `linux-modules-nvidia-...` package
+that matches the driver and the kernel flavour (such as `linux-modules-nvidia-580-open-generic-hwe-24.04`)
+and run `sudo modprobe nvidia-uvm`. Otherwise reboot after a
 driver install, and with Secure Boot on, enrol the module key or turn Secure Boot off. If
 `nvidia-smi` works but PyTorch sees no GPU, check `CUDA_VISIBLE_DEVICES` (unset it or give a
 valid index), that `.venv` has a CUDA build (`python -m zsa0.az.gpu info` shows `cuda_build`;
@@ -376,7 +416,7 @@ thread then computes priors and values exactly as `NetEvaluator` does.
   the sixth was identical for 444 ticks. On a GPU, TF32 and mixed precision round more coarsely,
   so more games will differ.
   `python -m zsa0.az.gpu parity --device cuda` measures the difference: raw outputs in fp32
-  (tolerance 1e-4), priors and values with `--amp auto` (tolerance 5e-2).
+  (tolerance 1e-4), priors and values in half precision (`--amp bf16` or `fp16`, tolerance 5e-2).
 
 Batched and CPU self-play share the generator code: `zsbot_az::selfplay::run_with` takes the
 evaluator of each game thread as an argument, and `run` calls it with the CPU `NetEvaluator`.

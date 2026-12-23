@@ -59,7 +59,14 @@ pub struct AzParams {
     pub sims: usize,
     pub c_puct: f32,
     pub fpu: f32,
+    pub fpu_visits: f32,
     pub max_depth: usize,
+    /// Weights of points and placement in the search (`search`, "Points").
+    pub points_w: f32,
+    pub place_w: f32,
+    pub prior_temp: f32,
+    /// Fresh dice for every simulation ([`SearchConfig::reroll`]).
+    pub reroll: bool,
     pub opp: OppModel,
     pub safety_ms: u64,
     pub temperature: f32,
@@ -72,11 +79,11 @@ pub struct AzParams {
 }
 
 /// The `builtin:az` options (registry help text).
-pub const AZ_HELP: &str = "AlphaZero-style network + decoupled PUCT on the tracker root [model=PATH ms=150 sims=0 (N>0: exactly N per move) timecap=0|1 opp=decoupled|greedy cpuct=1.5 fpu=0.2 depth=64 safety=10 temp=0 truth=0|1 policy=0|1]";
+pub const AZ_HELP: &str = "AlphaZero-style network + decoupled PUCT on the tracker root [model=PATH ms=150 sims=0 (N>0: exactly N per move) timecap=0|1 opp=decoupled|greedy cpuct=1.5 fpu=0.2 fpuv=1 depth=64 points=0 place=1 ptemp=1 reroll=0|1 safety=10 temp=0 truth=0|1 policy=0|1]";
 
 impl AzParams {
     pub fn from_args(a: &BotArgs) -> Result<AzParams, String> {
-        a.only(&["model", "ms", "sims", "timecap", "cpuct", "fpu", "depth", "opp", "safety", "temp", "truth", "policy"])?;
+        a.only(&["model", "ms", "sims", "timecap", "cpuct", "fpu", "fpuv", "depth", "points", "place", "ptemp", "reroll", "opp", "safety", "temp", "truth", "policy"])?;
         let model = match a.get_str("model") {
             Some(m) => m.to_string(),
             None => std::env::var("ZSAZ_MODEL").map_err(|_| "builtin:az needs model=PATH (or ZSAZ_MODEL)".to_string())?,
@@ -97,7 +104,12 @@ impl AzParams {
             sims: a.get_u64("sims", 0)? as usize,
             c_puct: a.get_f64("cpuct", 1.5)? as f32,
             fpu: a.get_f64("fpu", 0.2)? as f32,
+            fpu_visits: a.get_f64("fpuv", 1.0)? as f32,
             max_depth,
+            points_w: a.get_f64("points", 0.0)? as f32,
+            place_w: a.get_f64("place", 1.0)? as f32,
+            prior_temp: a.get_f64("ptemp", 1.0)? as f32,
+            reroll: a.get_bool("reroll", false)?,
             opp,
             safety_ms: a.get_u64("safety", 10)?,
             temperature: a.get_f64("temp", 0.0)? as f32,
@@ -152,9 +164,14 @@ impl AzBot {
             time: None,
             c_puct: params.c_puct,
             fpu: params.fpu,
+            fpu_visits: params.fpu_visits,
             dirichlet_alpha: 0.0,
             dirichlet_frac: 0.0,
             max_depth: params.max_depth,
+            points_w: params.points_w,
+            place_w: params.place_w,
+            prior_temp: params.prior_temp,
+            reroll: params.reroll,
         };
         let seed = params.seed;
         AzBot {
@@ -213,10 +230,11 @@ impl AzBot {
         top.sort_by(|&x, &y| r.visits[y].cmp(&r.visits[x]));
         let acts: Vec<String> = top.iter().take(3).map(|&k| format!("{}:{}/{:+.2}/p{:.2}", ACTION_NAMES[k], r.visits[k], r.q[k], r.prior[k])).collect();
         self.note = format!(
-            "az {}{} v{:+.2} sims={} d{:.1}/{} {} {:.1}ms{}",
+            "az {}{} v{:+.2} r{:+.2} sims={} d{:.1}/{} {} {:.1}ms{}",
             ACTION_NAMES[a],
             if cmd.is_none() { "(keep)" } else { "" },
             r.value,
+            r.ret,
             res.sims,
             res.mean_depth,
             res.max_depth,

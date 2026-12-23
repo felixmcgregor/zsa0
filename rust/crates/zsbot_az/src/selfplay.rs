@@ -45,7 +45,8 @@
 //! At the end of the game every recorded sample gets its animal's final place (engine ranking:
 //! score, then the engine's tie order) and the aux targets: `symlog(gain / 500) / 5` of its
 //! score gain over the next 20 and 100 ticks (clipped at the end of the game) and whether it is
-//! captured within the next 20 ticks.
+//! captured within the next 20 ticks, and the discounted points still to come ([`returns`]), which
+//! the search uses as its leaf value (`search`, "Points").
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -71,7 +72,7 @@ use zstracker::Tracker;
 use crate::evaluator::NetEvaluator;
 use crate::features::{legal_mask, scalar_layout, symlog, Encoder, N_ACTIONS, N_SCALARS, USE};
 use crate::net::{Net, N_AUX};
-use crate::search::{command_for, Evaluator, RootStats, Search, SearchConfig};
+use crate::search::{command_for, Evaluator, RootStats, Search, SearchConfig, GAMMA, POINTS};
 use crate::shard::{Samples, SHARD_FORMAT, SOURCE_SELFPLAY, SOURCE_TEACHER};
 
 /// The policy target recorded for a searched root: the pruned visit distribution
@@ -83,6 +84,18 @@ pub fn policy_target(root: &RootStats, noised: bool, c_puct: f32) -> [f32; N_ACT
     } else {
         root.policy()
     }
+}
+
+/// The points return of every tick `t` of a score history: `sum_k GAMMA^k (score[t + k + 1] -
+/// score[t + k]) / POINTS` to the end of the game (a capture counts as the 10 % it costs).
+pub fn returns(scores: &[i64]) -> Vec<f32> {
+    let mut out = vec![0.0f32; scores.len()];
+    let mut ret = 0.0f64;
+    for t in (0..scores.len().saturating_sub(1)).rev() {
+        ret = (scores[t + 1] - scores[t]) as f64 / POINTS + GAMMA * ret;
+        out[t] = ret as f32;
+    }
+    out
 }
 
 /// Generator configuration (`zs-az-selfplay --config FILE.json`; field names match
@@ -99,6 +112,11 @@ pub struct GenConfig {
     pub model: Option<String>,
     /// Teacher mode: every seat is this bot, every seat is recorded.
     pub teacher: Option<String>,
+    /// Teacher mode: directory of command logs (`g000123.cmds.json`, written next to the shards of
+    /// every teacher game). A game whose log is there is played back instead of asking the bots:
+    /// the engine is deterministic given the seed and the commands, so the samples can be rebuilt
+    /// (new features, other targets) without paying for a slow teacher again.
+    pub replay_dir: Option<String>,
     /// Crop radius of the recorded features in teacher mode (self-play uses the model's).
     pub radius: usize,
     /// Self-play: chance that an animal's full-search tick is recorded. Teacher: per tick.
@@ -110,9 +128,14 @@ pub struct GenConfig {
     pub full_prob: f64,
     pub c_puct: f32,
     pub fpu: f32,
+    pub fpu_visits: f32,
     pub dirichlet_alpha: f32,
     pub dirichlet_frac: f32,
     pub max_depth: usize,
+    /// Weights of points and placement in the search (`search`, "Points").
+    pub points_w: f32,
+    pub place_w: f32,
+    pub prior_temp: f32,
     pub temperature: f32,
     pub temperature_late: f32,
     pub temperature_ticks: i32,
@@ -132,6 +155,7 @@ impl Default for GenConfig {
             seed_base: 1_000_000,
             model: None,
             teacher: None,
+            replay_dir: None,
             radius: 5,
             record_prob: 1.0,
             fast_record_prob: 0.0,
@@ -140,9 +164,13 @@ impl Default for GenConfig {
             full_prob: 0.25,
             c_puct: 1.5,
             fpu: 0.2,
+            fpu_visits: 1.0,
             dirichlet_alpha: 0.5,
             dirichlet_frac: 0.25,
             max_depth: 64,
+            points_w: 0.0,
+            place_w: 1.0,
+            prior_temp: 1.0,
             temperature: 1.0,
             temperature_late: 0.3,
             temperature_ticks: 50,
@@ -199,6 +227,21 @@ pub struct GameSummary {
     pub ms_per_tick: f64,
 }
 
+/// The commands of one teacher game, tick by tick in the order they were enqueued.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct CommandLog {
+    pub seed: i32,
+    pub max_ticks: i32,
+    pub seats: Vec<String>,
+    /// `ticks[k]`: `[animal, command]` pairs enqueued before the `k`-th tick after the first.
+    pub ticks: Vec<Vec<[u8; 2]>>,
+    pub scores: Vec<i64>,
+}
+
+pub fn command_log_path(dir: &Path, index: usize) -> PathBuf {
+    dir.join(format!("g{index:06}.cmds.json"))
+}
+
 struct Worker {
     ev: Option<Box<dyn Evaluator>>,
     search: Search,
@@ -208,7 +251,7 @@ struct Worker {
 }
 
 /// Plays game `index` and returns its samples (targets filled in).
-fn play_game(cfg: &GenConfig, registry: &Registry, w: &mut Worker, index: usize) -> Result<(Samples, GameSummary), String> {
+fn play_game(cfg: &GenConfig, registry: &Registry, w: &mut Worker, index: usize) -> Result<(Samples, GameSummary, Option<CommandLog>), String> {
     let started = Instant::now();
     let seed = (cfg.seed_base + index as i64) as i32;
     let mut settings = Settings::competition();
@@ -234,10 +277,25 @@ fn play_game(cfg: &GenConfig, registry: &Registry, w: &mut Worker, index: usize)
             seat_spec[rng.below(n as u64) as usize] = None;
         }
     }
+    // Playback of a recorded teacher game (`GenConfig::replay_dir`).
+    let playback: Option<CommandLog> = match (&cfg.replay_dir, teacher) {
+        (Some(dir), true) => {
+            let path = command_log_path(Path::new(dir), index);
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let log: CommandLog = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+            if log.seed != seed || log.max_ticks != settings.max_ticks {
+                return Err(format!("{}: recorded with seed {} and {} ticks, not {seed} and {}", path.display(), log.seed, log.max_ticks, settings.max_ticks));
+            }
+            Some(log)
+        }
+        _ => None,
+    };
+    let mut command_log = CommandLog { seed, max_ticks: settings.max_ticks, ..CommandLog::default() };
     let seats: Vec<String> = seat_spec.iter().map(|s| s.clone().unwrap_or_else(|| "az".into())).collect();
     let mut bots: Vec<Option<Box<dyn Bot>>> = Vec::with_capacity(n);
     for (i, spec) in seat_spec.iter().enumerate() {
         bots.push(match spec {
+            _ if playback.is_some() => None,
             Some(spec) => {
                 let mut b = make_bot(registry, spec, Rng64::from_parts(&[seed as u32 as u64, i as u64, hash_str(spec)]).next_u64())?;
                 b.init(&BotContext { me: ids[i].clone(), tick_ms: 200, settings: settings.clone() });
@@ -293,8 +351,12 @@ fn play_game(cfg: &GenConfig, registry: &Registry, w: &mut Worker, index: usize)
         if !az.is_empty() {
             let mut root = game.clone();
             root.rng = DotNetRandom::new(rng.next_u64() as i32);
+            // The network sees the power-up countdown: the search must not know more about it than
+            // the bots do (every tracker has the same estimate: it only depends on the map).
+            root.ticks_until_powerup = trackers[az[0]].as_ref().expect("tracker").root().ticks_until_powerup;
             let full = rng.next_f64() < cfg.full_prob;
-            let noised = full && cfg.dirichlet_alpha > 0.0 && cfg.dirichlet_frac > 0.0;
+            // Visits to prune from the policy target: bought by root noise or by the temperature.
+            let noised = full && (cfg.prior_temp > 1.0 || cfg.dirichlet_alpha > 0.0 && cfg.dirichlet_frac > 0.0);
             w.search.config.sims = if full { cfg.sims } else { cfg.fast_sims };
             let ev = w.ev.as_mut().expect("model");
             let res = w.search.run(&root, &az, ev.as_mut(), full);
@@ -315,8 +377,12 @@ fn play_game(cfg: &GenConfig, registry: &Registry, w: &mut Worker, index: usize)
             }
         }
         for i in 0..n {
-            if let Some(b) = bots[i].as_mut() {
-                let cmd = b.act(&obs, budget);
+            if bots[i].is_some() || playback.is_some() {
+                let cmd = match (&playback, bots[i].as_mut()) {
+                    (Some(log), _) => log.ticks.get(command_log.ticks.len()).and_then(|t| t.iter().find(|c| c[0] as usize == i)).map(|c| c[1]),
+                    (None, Some(b)) => b.act(&obs, budget),
+                    (None, None) => None,
+                };
                 if teacher && rng.next_f64() < cfg.record_prob {
                     let legal = legal_mask(&game, i);
                     let mut policy = [0.0f32; N_ACTIONS];
@@ -333,17 +399,27 @@ fn play_game(cfg: &GenConfig, registry: &Registry, w: &mut Worker, index: usize)
             }
         }
         rng.shuffle(&mut order);
-        for &i in &order {
-            if let Some(c) = cmds[i] {
-                game.enqueue(i, c);
-            }
+        let sent: Vec<[u8; 2]> = match &playback {
+            Some(log) => log.ticks.get(command_log.ticks.len()).cloned().unwrap_or_default(),
+            None => order.iter().filter_map(|&i| cmds[i].map(|c| [i as u8, c])).collect(),
+        };
+        for &[i, c] in &sent {
+            game.enqueue(i as usize, c);
         }
+        command_log.ticks.push(sent);
         game.tick();
         push_hist(&game, &mut score_hist, &mut cap_hist);
         last_sent = cmds;
     }
     for b in bots.iter_mut().flatten() {
         b.finish();
+    }
+    command_log.seats = seats.clone();
+    command_log.scores = game.animals.iter().map(|a| a.score as i64).collect();
+    if let Some(log) = &playback {
+        if log.scores != command_log.scores {
+            return Err(format!("playback of game {index} ended with scores {:?}, recorded {:?}", command_log.scores, log.scores));
+        }
     }
     // Targets.
     let ranking = game.ranking();
@@ -352,6 +428,7 @@ fn play_game(cfg: &GenConfig, registry: &Registry, w: &mut Worker, index: usize)
         place[i] = p;
     }
     let last = score_hist[0].len() - 1;
+    let rets: Vec<Vec<f32>> = score_hist.iter().map(|h| returns(h)).collect();
     for k in 0..samples.len() {
         let [_, tick, i, _] = samples.meta_of(k);
         let (t, i) = (tick as usize, i as usize);
@@ -359,7 +436,7 @@ fn play_game(cfg: &GenConfig, registry: &Registry, w: &mut Worker, index: usize)
         let g20 = (score_hist[i][at(20)] - score_hist[i][t]) as f64;
         let g100 = (score_hist[i][at(100)] - score_hist[i][t]) as f64;
         let cap = cap_hist[i][at(20)] > cap_hist[i][t];
-        let aux: [f32; N_AUX] = [(symlog(g20 / 500.0) / 5.0) as f32, (symlog(g100 / 500.0) / 5.0) as f32, cap as u8 as f32];
+        let aux: [f32; N_AUX] = [(symlog(g20 / 500.0) / 5.0) as f32, (symlog(g100 / 500.0) / 5.0) as f32, cap as u8 as f32, rets[i][t]];
         samples.set_targets(k, place[i].min(3) as u8, aux);
     }
     let elapsed = started.elapsed().as_secs_f64();
@@ -379,7 +456,7 @@ fn play_game(cfg: &GenConfig, registry: &Registry, w: &mut Worker, index: usize)
         elapsed_s: elapsed,
         ms_per_tick: elapsed * 1000.0 / game.tick.max(1) as f64,
     };
-    Ok((samples, summary))
+    Ok((samples, summary, (teacher && playback.is_none()).then_some(command_log)))
 }
 
 pub fn shard_path(out: &Path, index: usize) -> PathBuf {
@@ -450,9 +527,14 @@ pub fn run_with(
                     time: None,
                     c_puct: cfg.c_puct,
                     fpu: cfg.fpu,
+                    fpu_visits: cfg.fpu_visits,
                     dirichlet_alpha: cfg.dirichlet_alpha,
                     dirichlet_frac: cfg.dirichlet_frac,
                     max_depth: cfg.max_depth,
+                    points_w: cfg.points_w,
+                    place_w: cfg.place_w,
+                    prior_temp: cfg.prior_temp,
+                    reroll: false,
                 };
                 let enc = Encoder::new(radius);
                 let pl = enc.plane_len();
@@ -479,7 +561,15 @@ pub fn run_with(
                     // An evaluator can only report a failure by panicking (batched self-play).
                     let played = catch_unwind(AssertUnwindSafe(|| play_game(cfg, &registry, &mut w, index)));
                     match played.unwrap_or_else(|p| Err(panic_text(&*p))) {
-                        Ok((samples, summary)) => {
+                        Ok((samples, summary, commands)) => {
+                            if let Some(log) = commands {
+                                let text = serde_json::to_string(&log).unwrap_or_default();
+                                if let Err(e) = std::fs::write(command_log_path(out, index), text) {
+                                    errors.lock().unwrap().push(format!("game {index}: {e}"));
+                                    failed.store(true, Ordering::Relaxed);
+                                    return;
+                                }
+                            }
                             let mut meta = meta_base.clone();
                             meta["game"] = serde_json::to_value(&summary).unwrap_or(Value::Null);
                             if let Err(e) = samples.write(&path, side, &meta) {

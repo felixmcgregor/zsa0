@@ -6,7 +6,7 @@
 //! while True:
 //!     ids, rows, n, status = q.next_batch_into(planes_buf, scalars_buf, 2000, 1)  # GIL released
 //!     if n:
-//!         q.submit(ids, model_outputs[:n])           # [n, 12]: policy 5 | value 4 | aux 3
+//!         q.submit(ids, model_outputs[:n])           # [n, 13]: policy 5 | value 4 | aux 4
 //!     elif status in ("finished", "shutdown"):
 //!         break
 //! result = drv.join()
@@ -399,7 +399,7 @@ fn greedy_positions<'py>(
 }
 
 /// The Rust CPU forward pass (`zsbot_az::net`, the AVX2 kernels the bot uses) of an exported
-/// net on `planes` / `scalars`: `[n, 12]` raw outputs (policy | value | aux).
+/// net on `planes` / `scalars`: `[n, 13]` raw outputs (policy | value | aux).
 #[pyfunction]
 #[pyo3(signature = (model, planes, scalars, batch=64))]
 fn rust_forward<'py>(py: Python<'py>, model: &str, planes: PyReadonlyArrayDyn<'py, f32>, scalars: PyReadonlyArrayDyn<'py, f32>, batch: usize) -> PyResult<Bound<'py, PyAny>> {

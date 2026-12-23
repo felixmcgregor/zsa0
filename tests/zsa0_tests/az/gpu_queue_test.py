@@ -37,7 +37,7 @@ def tiny_model(tmp_path_factory) -> Path:
 
 def _echo_outputs(planes: np.ndarray, scalars: np.ndarray, n: int) -> np.ndarray:
     flat = planes.reshape(planes.shape[0], -1)
-    cols = [flat[:n, 0] + (c + 1) * scalars[:n, 0] + scalars[:n, 1] for c in range(12)]
+    cols = [flat[:n, 0] + (c + 1) * scalars[:n, 0] + scalars[:n, 1] for c in range(13)]
     return np.stack(cols, axis=1).astype(np.float32)
 
 
@@ -104,7 +104,7 @@ def test_submit_is_validated(zsaz):
     with pytest.raises(ValueError):
         q.submit(np.array([12345678], dtype=np.uint64), out)  # unknown id
     with pytest.raises(ValueError):
-        q.submit(ids, np.asfortranarray(np.zeros((n, 12), np.float32)) if n > 1 else out[:, ::2])  # not C-contiguous
+        q.submit(ids, np.asfortranarray(np.zeros((n, 13), np.float32)) if n > 1 else out[:, ::2])  # not C-contiguous
     with pytest.raises(ValueError):
         q.next_batch_into(planes[:2], scalars[:2], 0, 1)  # below one request (4 rows)
     q.submit(ids, out)

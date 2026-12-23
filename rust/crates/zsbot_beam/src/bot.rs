@@ -251,6 +251,11 @@ impl BeamBot {
         }
     }
 
+    /// The latest decision's plan after its first action (engine actions, one per tick).
+    pub fn plan_rest(&self) -> &[u8] {
+        &self.prev_plan
+    }
+
     fn opp_model(&self, k: usize) -> OppModel {
         let base = OppModel {
             avoid: self.p.opp_avoid,

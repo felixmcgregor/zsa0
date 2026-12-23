@@ -49,7 +49,7 @@ pub fn write_random_model(path: &std::path::Path) {
             shapes.push((format!("blocks.{i}.conv{k}.bias"), vec![c]));
         }
     }
-    for (name, out, inp) in [("inject", c, f), ("embed", e, f), ("fc", h, 7 * c + e), ("policy", 5, h), ("value", 4, h), ("aux", 3, h)] {
+    for (name, out, inp) in [("inject", c, f), ("embed", e, f), ("fc", h, 7 * c + e), ("policy", 5, h), ("value", 4, h), ("aux", 4, h)] {
         shapes.push((format!("{name}.weight"), vec![out, inp]));
         shapes.push((format!("{name}.bias"), vec![out]));
     }

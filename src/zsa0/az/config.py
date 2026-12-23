@@ -13,12 +13,12 @@ from pydantic import BaseModel, Field
 
 # Must match rust/crates/zsbot_az/src/features.rs (checked by tests/zsa0_tests/az against
 # `zs-az-tool layout`).
-FEATURE_VERSION = 1
+FEATURE_VERSION = 2
 N_PLANES = 15
-N_SCALARS = 171
+N_SCALARS = 210
 N_ACTIONS = 5
 N_VALUE = 4
-N_AUX = 3
+N_AUX = 4
 ACTIONS = ("up", "down", "left", "right", "use")
 # Utility of finishing 1st..4th; the search maximises its expectation.
 PLACEMENT_UTILITY = (1.0, 1.0 / 3.0, -1.0 / 3.0, -1.0)
@@ -50,6 +50,9 @@ class NetConfig(BaseModel):
 # The three sizes measured for the play-time budget (see the zsbot_az crate docs).
 NET_PRESETS: dict[str, NetConfig] = {
     "tiny": NetConfig(radius=5, channels=16, blocks=1, embed=32, hidden=64),
+    # tiny's convolutions with a larger dense part, which costs little: the convolutions are ~95%
+    # of tiny's arithmetic.
+    "wide": NetConfig(radius=5, channels=16, blocks=1, embed=64, hidden=128),
     "small": NetConfig(radius=6, channels=32, blocks=2, embed=64, hidden=128),
     "medium": NetConfig(radius=8, channels=48, blocks=3, embed=64, hidden=128),
 }
@@ -61,6 +64,8 @@ class LossWeights(BaseModel):
     aux_gain20: float = 0.25
     aux_gain100: float = 0.25
     aux_capture: float = 0.25
+    # Discounted points to come: the leaf value of the points search, so a full weight.
+    aux_return: float = 1.0
 
 
 class TrainConfig(BaseModel):
@@ -74,8 +79,7 @@ class TrainConfig(BaseModel):
     warmup_steps: int = 100
     threads: int = 4
     device: str = "auto"  # "auto" picks CUDA when available
-    # Autocast of the network on CUDA: "auto" (bf16 where the GPU has it, else fp16 with a loss
-    # scaler), "bf16", "fp16" or "off". The CPU always trains in fp32.
+    # Autocast of the network on CUDA: "auto" (bf16 where the GPU has it, else fp32: `gpu.amp_dtype`), "bf16", "fp16" or "off". The CPU always trains in fp32.
     amp: str = "auto"
     # Random x/y mirrors (valid: generated maps are mirror-symmetric).
     augment: bool = True
@@ -114,9 +118,14 @@ class SelfPlayConfig(BaseModel):
     fast_record_prob: float = 0.05
     c_puct: float = 1.5
     fpu: float = 0.2
+    fpu_visits: float = 1.0  # with points: virtual visits of the node's own value behind `fpu`
     dirichlet_alpha: float = 0.5
     dirichlet_frac: float = 0.25
     max_depth: int = 64
+    # Weights of points and placement in the search value (`zsbot_az::search`, "Points").
+    points_w: float = 0.0
+    place_w: float = 1.0
+    prior_temp: float = 1.0  # temperature of the network's priors in the search
     temperature: float = 1.0
     temperature_late: float = 0.3
     temperature_ticks: int = 50

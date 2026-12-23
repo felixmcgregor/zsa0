@@ -30,7 +30,7 @@ use zsbot_az::features::{
     N_SCALARS, USE,
 };
 use zsbot_az::net::{f16_to_f32, f32_to_f16};
-use zsbot_az::search::{command_for, Eval, Evaluator, RootStats, Search, SearchConfig};
+use zsbot_az::search::{command_for, Eval, Evaluator, RootStats, Search, SearchConfig, GAMMA, POINTS};
 use zsbot_az::selfplay::{self, teacher_action, GenConfig};
 use zsbot_az::shard::Samples;
 use zsbots::rng::Rng64;
@@ -163,7 +163,7 @@ struct Rec {
     score: f64,
     err: f64,
     caged: bool,
-    aux: [f32; 3],
+    aux: [f32; 4],
     placement: u8,
 }
 
@@ -224,13 +224,15 @@ fn replay_teacher_game(spec: &str, seed_base: i64, index: usize, max_ticks: i32)
 }
 
 /// The generator's aux targets for history `sh`/`ch`, sample at tick `t`, animal `i`.
-fn aux_of(sh: &[Vec<i64>], ch: &[Vec<i32>], i: usize, t: usize) -> [f32; 3] {
+fn aux_of(sh: &[Vec<i64>], ch: &[Vec<i32>], i: usize, t: usize) -> [f32; 4] {
     let last = sh[0].len() - 1;
     let at = |h: usize| (t + h).min(last);
     let g20 = (sh[i][at(20)] - sh[i][t]) as f64;
     let g100 = (sh[i][at(100)] - sh[i][t]) as f64;
     let sym = |x: f64| x.signum() * x.abs().ln_1p();
-    [(sym(g20 / 500.0) / 5.0) as f32, (sym(g100 / 500.0) / 5.0) as f32, (ch[i][at(20)] > ch[i][t]) as u8 as f32]
+    // Discounted points to come, summed forwards (the generator works backwards).
+    let ret: f64 = (t..sh[i].len() - 1).map(|u| (sh[i][u + 1] - sh[i][u]) as f64 / POINTS * GAMMA.powi((u - t) as i32)).sum();
+    [(sym(g20 / 500.0) / 5.0) as f32, (sym(g100 / 500.0) / 5.0) as f32, (ch[i][at(20)] > ch[i][t]) as u8 as f32, ret as f32]
 }
 
 /// Runs `games` teacher games and checks the stored targets against (a) an independent replay
@@ -276,9 +278,11 @@ fn check_teacher_targets(spec: &str, seed_base: i64, games: usize, max_ticks: i3
             let sc = &s.scalars[k * N_SCALARS..(k + 1) * N_SCALARS];
             let (score, err) = score_decode(sc[ME_SCORE]);
             let caged = f16_to_f32(sc[ME_CAGED]) == 1.0;
-            let aux = [s.aux[3 * k], s.aux[3 * k + 1], s.aux[3 * k + 2]];
+            let aux = [s.aux[4 * k], s.aux[4 * k + 1], s.aux[4 * k + 2], s.aux[4 * k + 3]];
             let (i, t) = (animal as usize, tick as usize);
-            assert_eq!(aux, aux_of(&sh, &ch, i, t), "aux targets of animal {i} at tick {t}");
+            let want = aux_of(&sh, &ch, i, t);
+            assert_eq!(aux[..3], want[..3], "aux targets of animal {i} at tick {t}");
+            assert!((aux[3] - want[3]).abs() < 1e-4, "return of animal {i} at tick {t}: {} vs {}", aux[3], want[3]);
             if t + 1 < sh[0].len() && aux != aux_of(&sh, &ch, i, t + 1) {
                 off_by_one_differs += 1;
             }
@@ -353,7 +357,7 @@ struct PerAnimal;
 impl Evaluator for PerAnimal {
     fn evaluate(&mut self, _g: &Game, animals: &[usize], out: &mut [Eval]) {
         for (k, &i) in animals.iter().enumerate() {
-            out[k] = Eval { prior: [0.2; 5], value: 0.1 * (i as f32 + 1.0) - 0.25 };
+            out[k] = Eval { prior: [0.2; 5], value: 0.1 * (i as f32 + 1.0) - 0.25, ret: 0.0 };
         }
     }
 }
@@ -382,7 +386,7 @@ fn search_backs_up_each_searchers_own_value() {
 
 #[test]
 fn temperature_sampling_follows_visit_powers() {
-    let root = RootStats { animal: 0, visits: [10, 30, 7, 60, 0], q: [0.0; 5], prior: [0.0; 5], value: 0.0, legal: 0b01011 };
+    let root = RootStats { animal: 0, visits: [10, 30, 7, 60, 0], q: [0.0; 5], prior: [0.0; 5], value: 0.0, ret: 0.0, legal: 0b01011 };
     // Action 2 is visited but illegal: never sampled; the policy target keeps raw visits.
     let mut rng = Rng64::new(11);
     for (temp, want) in [(1.0f32, [10.0f64, 30.0, 0.0, 60.0]), (0.5, [100.0, 900.0, 0.0, 3600.0])] {
@@ -409,7 +413,7 @@ impl Evaluator for Peaked {
     fn evaluate(&mut self, g: &Game, animals: &[usize], out: &mut [Eval]) {
         for (k, &i) in animals.iter().enumerate() {
             let v = if g.animals[i].dir == 4 { 0.3 } else { 0.0 };
-            out[k] = Eval { prior: [0.55, 0.15, 0.15, 0.15, 0.0], value: v };
+            out[k] = Eval { prior: [0.55, 0.15, 0.15, 0.15, 0.0], value: v, ret: 0.0 };
         }
     }
 }
@@ -458,7 +462,7 @@ impl Evaluator for PositionValue {
     fn evaluate(&mut self, g: &Game, animals: &[usize], out: &mut [Eval]) {
         for (k, &i) in animals.iter().enumerate() {
             let a = &g.animals[i];
-            out[k] = Eval { prior: [0.4, 0.3, 0.2, 0.1, 0.0], value: ((a.x * 7 + a.y * 3) % 11) as f32 / 11.0 - 0.5 };
+            out[k] = Eval { prior: [0.4, 0.3, 0.2, 0.1, 0.0], value: ((a.x * 7 + a.y * 3) % 11) as f32 / 11.0 - 0.5, ret: 0.0 };
         }
     }
 }

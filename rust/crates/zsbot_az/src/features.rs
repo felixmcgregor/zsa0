@@ -7,8 +7,11 @@
 //! power-ups, zookeeper positions) plus the hidden fields the tracker (`zstracker`) reconstructs
 //! from the observation stream: streak multiplier and missed-pellet counter of every animal,
 //! zookeeper target and retarget counter, every animal's current direction, and the respawn
-//! estimate of eaten pellets. It never reads the engine RNG, the spawn timers, command queues,
-//! command stamps or the cumulative counters (`ticks_on_spawn`, `power_ups_used`).
+//! estimate of eaten pellets, and the power-up countdown (`ticks_until_powerup`, which the
+//! tracker estimates from the power-ups it has seen appear). It never reads the engine RNG, the
+//! other spawn timers, command queues, command stamps or the cumulative counters
+//! (`ticks_on_spawn`, `power_ups_used`). Self-play searches from the true state, so the generator
+//! puts the tracker's countdown into its search roots (`selfplay`).
 //! `tests/encoder.rs` checks this by changing every field the encoder must not read.
 //!
 //! In self-play each animal's training input comes from its own tracker's
@@ -51,7 +54,7 @@ use zooscape::engine::game::{cell, Game, Shared};
 use zooscape::engine::settings::PowerUpType;
 
 /// Bumped whenever the meaning or order of any input changes.
-pub const FEATURE_VERSION: u32 = 1;
+pub const FEATURE_VERSION: u32 = 2;
 
 /// Network actions: Up, Down, Left, Right, UseItem (engine action = index + 1).
 pub const N_ACTIONS: usize = 5;
@@ -163,7 +166,30 @@ pub const ZK_DIR: usize = 10; // up, down, left, right
 pub const N_ZKF: usize = 14;
 pub const MAX_ZK_FEATURES: usize = 4;
 
-pub const N_SCALARS: usize = ZK + MAX_ZK_FEATURES * N_ZKF; // 171
+// Feature set 2: the next power-up, the power-ups on the map, and where a Scavenger pays.
+pub const PU: usize = ZK + MAX_ZK_FEATURES * N_ZKF; // 171
+/// Expected ticks until the next power-up / 50, and `exp(-ticks / 10)`.
+pub const PU_ETA: usize = PU;
+pub const PU_SOON: usize = PU + 1;
+/// Chance of being the closest animal to a power-up that appears now ([`Encoder::race`]).
+pub const PU_RACE: usize = PU + 2;
+/// Per power-up type (power pellet, cloak, Scavenger, juice), the nearest one: present,
+/// `1 - d / 64` and `clamp((d_nearest_opponent - d) / 8, -1, 1)` (walking distances, no cap).
+pub const PU_KIND: usize = PU + 3;
+pub const N_PU_KINDS: usize = 4;
+pub const N_PU_KINDF: usize = 3;
+pub const PDIR: usize = PU_KIND + N_PU_KINDS * N_PU_KINDF; // 186
+/// Per direction: [`PU_RACE`] after the move; whether the move starts a shortest path to the
+/// nearest power-up of each type; the best Scavenger box within [`BOX_RANGE`] steps that way.
+pub const PDIR_RACE: usize = 0;
+pub const PDIR_TOWARDS: usize = 1; // 4 types
+pub const PDIR_BOX: usize = 5;
+pub const N_PDIRF: usize = 6;
+
+pub const N_SCALARS: usize = PDIR + 4 * N_PDIRF; // 210
+/// Steps to look for a dense Scavenger box, and the discount per step.
+pub const BOX_RANGE: u16 = 14;
+const BOX_DECAY: f32 = 0.98;
 
 /// Names of the scalars in order (for docs, the shard header and debugging).
 pub fn scalar_names() -> Vec<String> {
@@ -201,6 +227,19 @@ pub fn scalar_names() -> Vec<String> {
             n.push(format!("zk{k}.{s}"));
         }
     }
+    for s in ["pu.eta", "pu.soon", "pu.race"] {
+        n.push(s.to_string());
+    }
+    for k in ["pellet", "cloak", "scav", "bmj"] {
+        for s in ["present", "near", "margin"] {
+            n.push(format!("pu_{k}.{s}"));
+        }
+    }
+    for d in ["up", "down", "left", "right"] {
+        for s in ["race", "to_pellet", "to_cloak", "to_scav", "to_bmj", "box"] {
+            n.push(format!("pdir_{d}.{s}"));
+        }
+    }
     debug_assert_eq!(n.len(), N_SCALARS);
     n
 }
@@ -212,6 +251,9 @@ pub fn scalar_layout() -> Value {
     let mut groups: Vec<[usize; 4]> = vec![[ME_DIR + 1, ME_DIR + 2, ME_DIR + 3, ME_DIR + 4]];
     for f in 0..N_DIRF {
         groups.push([DIRF + f, DIRF + N_DIRF + f, DIRF + 2 * N_DIRF + f, DIRF + 3 * N_DIRF + f]);
+    }
+    for f in 0..N_PDIRF {
+        groups.push([PDIR + f, PDIR + N_PDIRF + f, PDIR + 2 * N_PDIRF + f, PDIR + 3 * N_PDIRF + f]);
     }
     let mut x_sign = Vec::new();
     let mut y_sign = Vec::new();
@@ -253,6 +295,14 @@ struct SrcBfs {
 
 const FAR8: u8 = u8::MAX;
 
+/// One cell's view of the engine's spawn cells (`Shared::spawn_cells` order): walking distance
+/// (no cap; `FAR8` unreachable) and `0xff` where a spawn is ruled out because an animal here would be
+/// within the engine's distance from players.
+struct SpawnRow {
+    dist: Box<[u8]>,
+    near: Box<[u8]>,
+}
+
 /// Static per-map data: neighbour lists and, filled lazily, the BFS of every source cell that
 /// has been needed so far (the maze never changes, so a distance field depends only on its
 /// source: after warm-up a state costs no BFS at all).
@@ -268,6 +318,8 @@ struct MapCache {
     initial_pellets: u32,
     animal: Vec<Option<Box<SrcBfs>>>,
     zk: Vec<Option<Box<[u8]>>>,
+    /// Per source cell, filled lazily like `animal`.
+    spawn: Vec<Option<Box<SpawnRow>>>,
     scratch_dist: Vec<u16>,
     scratch_mask: Vec<u8>,
     scratch_order: Vec<u32>,
@@ -306,6 +358,7 @@ impl MapCache {
             initial_pellets,
             animal: (0..n).map(|_| None).collect(),
             zk: (0..n).map(|_| None).collect(),
+            spawn: (0..n).map(|_| None).collect(),
             scratch_dist: vec![FAR; n],
             scratch_mask: vec![0; n],
             scratch_order: Vec::with_capacity(n),
@@ -325,6 +378,23 @@ impl MapCache {
             order.push(c | (d as u32) << 16 | (self.scratch_mask[c as usize] as u32) << 24);
         }
         self.animal[src] = Some(Box::new(SrcBfs { dist, order }));
+    }
+
+    fn ensure_spawn(&mut self, src: usize) {
+        if self.spawn[src].is_some() {
+            return;
+        }
+        bfs(&self.nbr_wrap, src, FAR8 as u16 - 1, &mut self.scratch_dist, None, &mut self.scratch_order);
+        let dist = self.shared.spawn_cells.iter().map(|&c| self.scratch_dist[c as usize].min(FAR8 as u16) as u8).collect();
+        let (x, y) = (src as i32 % self.w, src as i32 / self.w);
+        let r = self.shared.settings.power_ups.distance_from_players;
+        let near = self.shared.spawn_xy.iter().map(|&(cx, cy)| if (cx - x) * (cx - x) + (cy - y) * (cy - y) <= r * r { 0xff } else { 0 }).collect();
+        self.spawn[src] = Some(Box::new(SpawnRow { dist, near }));
+    }
+
+    #[inline]
+    fn srow(&self, src: usize) -> &SpawnRow {
+        self.spawn[src].as_deref().expect("spawn row not prepared")
     }
 
     fn ensure_zk(&mut self, src: usize) {
@@ -474,6 +544,45 @@ fn wrap_delta(from: i32, to: i32, len: i32) -> i32 {
     }
 }
 
+/// Over the spawn cells: how many are open to a power-up, and twice the number this animal is
+/// nearest to (a tie counts one).
+#[inline(always)]
+fn count_race_body(dist: &[u8], near: &[u8], open: &[u8], opp_dist: &[u8], opp_near: &[u8]) -> (u32, u32) {
+    let n = open.len();
+    let (dist, near, opp_dist, opp_near) = (&dist[..n], &near[..n], &opp_dist[..n], &opp_near[..n]);
+    let (mut total, mut wins2) = (0u32, 0u32);
+    let mut k = 0;
+    while k < n {
+        let end = (k + 64).min(n); // at most 128 per block: the byte counters cannot overflow
+        let (mut t, mut w) = (0u8, 0u8);
+        for j in k..end {
+            let valid = open[j] & !near[j] & !opp_near[j] & 1;
+            t += valid;
+            w += valid * ((dist[j] < opp_dist[j]) as u8 + (dist[j] <= opp_dist[j]) as u8);
+        }
+        total += t as u32;
+        wins2 += w as u32;
+        k = end;
+    }
+    (total, wins2)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn count_race_avx2(dist: &[u8], near: &[u8], open: &[u8], opp_dist: &[u8], opp_near: &[u8]) -> (u32, u32) {
+    count_race_body(dist, near, open, opp_dist, opp_near)
+}
+
+/// [`count_race_body`], compiled for AVX2 where the CPU has it (the same integer arithmetic).
+fn count_race(dist: &[u8], near: &[u8], open: &[u8], opp_dist: &[u8], opp_near: &[u8]) -> (u32, u32) {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx2") {
+        // Safety: the CPU has AVX2.
+        return unsafe { count_race_avx2(dist, near, open, opp_dist, opp_near) };
+    }
+    count_race_body(dist, near, open, opp_dist, opp_near)
+}
+
 /// Computes what a state needs once ([`Encoder::prepare`]: cached distance fields of every
 /// animal and zookeeper, the respawn plane) and then the input of any animal
 /// ([`Encoder::encode`]). One per thread; its BFS cache lives as long as the map does.
@@ -486,13 +595,20 @@ pub struct Encoder {
     /// The respawn plane of the whole map.
     respawn: Vec<f32>,
     respawn_cells: Vec<u32>,
+    /// `0xff` for the spawn cells where the engine could put a power-up now, animals aside.
+    spawn_open: Vec<u8>,
+    /// Power-ups on the map: spawn-cell index and type (`PU_KIND` order).
+    power_ups: Vec<(u32, u8)>,
+    /// Summed-area table (`(w + 1) x (h + 1)`) of what a Scavenger scores: pellets 1, power
+    /// pellets 10.
+    sat: Vec<i32>,
     prepared: bool,
 }
 
 impl Encoder {
     pub fn new(radius: usize) -> Encoder {
         assert!((1..=25).contains(&radius), "crop radius {radius} out of range");
-        Encoder { radius, map: None, apos: Vec::new(), zpos: Vec::new(), respawn: Vec::new(), respawn_cells: Vec::new(), prepared: false }
+        Encoder { radius, map: None, apos: Vec::new(), zpos: Vec::new(), respawn: Vec::new(), respawn_cells: Vec::new(), spawn_open: Vec::new(), power_ups: Vec::new(), sat: Vec::new(), prepared: false }
     }
 
     pub fn side(&self) -> usize {
@@ -533,6 +649,13 @@ impl Encoder {
         for a in &game.animals {
             let src = (a.y * map.w + a.x) as usize;
             map.ensure_animal(src);
+            map.ensure_spawn(src);
+            for d in 0..4 {
+                let nb = map.nbr_wrap[src][d];
+                if nb != NONE {
+                    map.ensure_spawn(nb as usize);
+                }
+            }
             self.apos.push(src);
         }
         self.zpos.clear();
@@ -559,7 +682,67 @@ impl Encoder {
                 self.respawn_cells.push(c as u32);
             }
         }
+        // Where the next power-up can appear (`GameStateService.IsValidPowerUpSpawnPoint` without
+        // the animals, which `race` adds), the power-ups there are, and the Scavenger table.
+        self.power_ups.clear();
+        self.spawn_open.clear();
+        for (k, &c) in game.shared.spawn_cells.iter().enumerate() {
+            let v = game.cells[c as usize];
+            self.spawn_open.push(if matches!(v, cell::EMPTY | cell::PELLET) { 0xff } else { 0 });
+            let kind = match v {
+                cell::POWER_PELLET => 0,
+                cell::CHAMELEON_CLOAK => 1,
+                cell::SCAVENGER => 2,
+                cell::BIG_MOOSE_JUICE => 3,
+                _ => continue,
+            };
+            self.power_ups.push((k as u32, kind));
+        }
+        let r = game.shared.settings.power_ups.distance_from_other_power_ups;
+        for &(k, _) in &self.power_ups {
+            let (px, py) = game.shared.spawn_xy[k as usize];
+            for (open, &(x, y)) in self.spawn_open.iter_mut().zip(&game.shared.spawn_xy) {
+                *open &= if (px - x).abs() <= r && (py - y).abs() <= r { 0 } else { 0xff };
+            }
+        }
+        let (w, h) = (map.w as usize, map.h as usize);
+        self.sat.resize((w + 1) * (h + 1), 0);
+        for y in 0..h {
+            let mut row = 0;
+            for x in 0..w {
+                row += match game.cells[y * w + x] {
+                    cell::PELLET => 1,
+                    cell::POWER_PELLET => 10,
+                    _ => 0,
+                };
+                self.sat[(y + 1) * (w + 1) + x + 1] = self.sat[y * (w + 1) + x + 1] + row;
+            }
+        }
         self.prepared = true;
+    }
+
+    /// Chance that an animal on cell `src` is the closest one to a power-up that appears now, for
+    /// the opponents whose nearest distances and exclusion mask are given (ties count half; the
+    /// engine draws uniformly among the valid cells). `zsbot_beam::territory` uses the same rule.
+    fn race(&self, src: usize, opp_dist: &[u8], opp_near: &[u8]) -> f32 {
+        let row = self.map.as_ref().expect("map").srow(src);
+        let (total, wins2) = count_race(&row.dist, &row.near, &self.spawn_open, opp_dist, opp_near);
+        if total > 0 {
+            wins2 as f32 / (2 * total) as f32
+        } else {
+            0.0
+        }
+    }
+
+    /// What a Scavenger used on cell `c` scores per tick, in pellets (its box, clamped to the map).
+    fn scavenger_box(&self, c: usize, reach: i32) -> i32 {
+        let map = self.map.as_ref().expect("map");
+        let (w, h) = (map.w, map.h);
+        let (x, y) = (c as i32 % w, c as i32 / w);
+        let (x0, x1) = ((x - reach).max(0), (x + reach).min(w - 1) + 1);
+        let (y0, y1) = ((y - reach).max(0), (y + reach).min(h - 1) + 1);
+        let at = |x: i32, y: i32| self.sat[(y * (w + 1) + x) as usize];
+        at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0)
     }
 
     /// Zookeeper `z`'s maze distance to cell `c` (no wrap; `FAR` beyond [`ZK_CAP`]).
@@ -735,10 +918,24 @@ impl Encoder {
         let mut near_power = [FAR; 4];
         let mut cnt = [[0u32; 4]; 4]; // p6, p12, p24, terr12
         let mut nearest_pellet = FAR;
+        let mut best_box = [0.0f32; 4];
+        let mut decay = [1.0f32; BOX_RANGE as usize + 1];
+        for d in 1..decay.len() {
+            decay[d] = decay[d - 1] * BOX_DECAY;
+        }
+        let reach = game.shared.power_up_params[PowerUpType::Scavenger as usize].value;
         for &packed in mine.order.iter().skip(1) {
             let v = (packed & 0xffff) as usize;
             let d = ((packed >> 16) & 0xff) as u16;
             let m = (packed >> 24) as u8;
+            if d <= BOX_RANGE {
+                let b = self.scavenger_box(v, reach) as f32 * decay[d as usize];
+                for (dir, best) in best_box.iter_mut().enumerate() {
+                    if m & (1 << dir) != 0 {
+                        *best = best.max(b);
+                    }
+                }
+            }
             match game.cells[v] {
                 cell::PELLET => {
                     nearest_pellet = nearest_pellet.min(d);
@@ -796,6 +993,59 @@ impl Encoder {
             scalars[ME_NEAREST_PELLET] = 1.0 - (nearest_pellet.min(32) as f32) / 32.0;
         } else {
             scalars[ME_NEAREST_PELLET] = 0.0;
+        }
+
+        // ---- the next power-up and the ones on the map
+        let eta = game.ticks_until_powerup.clamp(0, 75) as f32;
+        scalars[PU_ETA] = eta / 50.0;
+        scalars[PU_SOON] = (-eta / 10.0).exp();
+        let ns = self.spawn_open.len();
+        let (mut opp_dist, mut opp_near) = (vec![FAR8; ns], vec![0u8; ns]);
+        for &j in &opp {
+            let row = map.srow(self.apos[j]);
+            for k in 0..ns {
+                opp_dist[k] = opp_dist[k].min(row.dist[k]);
+                opp_near[k] |= row.near[k];
+            }
+        }
+        scalars[PU_RACE] = self.race(me_cell, &opp_dist, &opp_near);
+        let my_row = map.srow(me_cell);
+        let mut nearest = [FAR8; N_PU_KINDS];
+        for &(k, kind) in &self.power_ups {
+            nearest[kind as usize] = nearest[kind as usize].min(my_row.dist[k as usize]);
+        }
+        // Equally near power-ups of a type all count (the best margin, every direction): picking
+        // one of them would depend on the cell order and break the mirror symmetry.
+        for (kind, &d) in nearest.iter().enumerate() {
+            if d != FAR8 {
+                let b = PU_KIND + kind * N_PU_KINDF;
+                scalars[b] = 1.0;
+                scalars[b + 1] = 1.0 - d.min(64) as f32 / 64.0;
+                scalars[b + 2] = -1.0;
+            }
+        }
+        for &(k, kind) in &self.power_ups {
+            let d = my_row.dist[k as usize];
+            if d != FAR8 && d == nearest[kind as usize] {
+                let margin = &mut scalars[PU_KIND + kind as usize * N_PU_KINDF + 2];
+                *margin = margin.max(((opp_dist[k as usize] as f32 - d as f32) / 8.0).clamp(-1.0, 1.0));
+            }
+        }
+        for dir in 0..4 {
+            let b = PDIR + dir * N_PDIRF;
+            let nb = map.nbr_wrap[me_cell][dir];
+            if nb == NONE {
+                continue;
+            }
+            scalars[b + PDIR_RACE] = self.race(nb as usize, &opp_dist, &opp_near);
+            let row = map.srow(nb as usize);
+            for &(k, kind) in &self.power_ups {
+                let d = my_row.dist[k as usize];
+                if d != FAR8 && d == nearest[kind as usize] && row.dist[k as usize] < d {
+                    scalars[b + PDIR_TOWARDS + kind as usize] = 1.0;
+                }
+            }
+            scalars[b + PDIR_BOX] = best_box[dir] / 60.0;
         }
 
         // ---- opponents
