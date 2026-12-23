@@ -182,6 +182,9 @@ sisterbottinas on the real engine.
 
 **Its weak spot** is the race for Scavengers: in games with beam and UCT it gets fewer of them than either.
 
+**Other maps:** it only trained on the competition's kind of map, but with 16 tries per move it also beats
+sisterbottina on smaller, larger, more open, more closed and exit-free ones ([results](../RESULTS.md#e-az-maps)).
+
 **Speed:** within the 150 ms limit one CPU core of the laptop manages about 650 tries per move, looking about 14
 moves ahead on average. The GPU is only used for training.
 

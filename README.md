@@ -133,6 +133,7 @@ confidence intervals, caveats and data paths. [REPORT.md](REPORT.md) is the read
 | 🧠 AlphaZero | **Beats sisterbottina on the real competition engine.** After three hours of self-play on a laptop GPU it won 13 of 16 games against three native sisterbottinas, with mean placement 1.31 against 2.90 and +131k points per game (95 % CI +76k to +187k). The simulator had predicted +141k (45 of 64 wins). Self-play made its network 95k points per game stronger than imitating beam search did | ✅ real engine |
 | ⚡ GPU | On a GeForce GTX 1660 Ti Mobile (Turing architecture), training runs 6.5× as fast as on the 6-core laptop CPU, and self-play 1.6× | ✅ measured |
 | ⏱️ CPU time | In play, AlphaZero needs no GPU. One CPU core manages about 650 tries in 140 ms of the 200 ms turn, and in the simulator 64 tries (13 ms) already won 45 of 64 games | ✅ measured |
+| 🗺️ Other maps | AlphaZero trained on one kind of map only. In the simulator it also beats sisterbottina on six other kinds, by 80k to 137k points per game with 16 tries per move ([details](RESULTS.md#e-az-maps)) | ✅ measured |
 
 **Short answer so far: yes, and for MCTS too.** On the real, unmodified engine, an MCTS bot that
 plans over macro-actions (eat along a trail, fetch a power-up, head for a dense region, use an item,

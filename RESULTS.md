@@ -99,6 +99,7 @@ beam's spawn model did not measurably help macro. What puts beam ahead of macro 
 | Self-play makes the AlphaZero network stronger | simulator, the network without search, 200 games per generation | −15k after imitating beam search, +80k after 17 generations: +95k [+75k, +115k] | [campaign](#e-az-campaign) |
 | AlphaZero's thinking fits the 200 ms turn on a CPU | one thread of an i7-9750H | 0.2 ms per try, about 650 tries in 140 ms; 64 tries (13 ms) already win 45 of 64 simulator games | [CPU time](#e-az-cpu) |
 | What the AlphaZero network looks at | 30,000 self-play positions, one kind of input scrambled at a time | moves: food nearby; place: the scoreboard; points to come: power-ups and the clock | [network](#e-az-looks) |
+| AlphaZero on map styles it never trained on | simulator, 64 maps for each of 6 styles vs 3 Rust sisterbottinas, 16 tries per move | **beats** sisterbottina on all six: from +80k [+56k, +105k] (few junctions) to +137k [+116k, +157k] (small maps); competition style +102k | [maps](#e-az-maps) |
 | GPU speedup | GTX 1660 Ti Mobile (Turing) vs i7-9750H | training 6.5×, whole self-play games 1.6× | [GPU](#e-gpu) |
 | Beam search vs sisterbottina on the real engine | real engine, 16 games vs 3 native sisterbottinas | **beats**: 14 wins in 16; placement −1.75 [−2.14, −1.36], score +188k [+108k, +268k] (simulator predicted +190k) | [real engine](#e-real-beam) |
 | Macro-action MCTS vs sisterbottina on the real engine | real engine, 16 games vs 3 native sisterbottinas | **beats**: 13 wins in 16, ahead in 16 of 16; placement −1.75 [−2.04, −1.46], score +136k [+85k, +188k] | [real engine, MCTS](#e-real-macro) |
@@ -1431,6 +1432,42 @@ network leans on, not what would happen in a game. The moments are chosen exampl
 **Data:** `runs/az/night/bench/sp-gpu/`, `runs/arena/az-final/explain/` (seeds 97200-97209); numbers in
 `scripts/figures/think.json`, made by `scripts/figures/think.py --refresh`. Page:
 [docs/how-the-bots-think.html](docs/how-the-bots-think.html).
+
+<a id="e-az-maps"></a>
+### 2026-12-23 — AlphaZero still beats sisterbottina on map styles it never trained on
+
+Every training game used the competition's generator settings (51×51, 6 wrap-around exits, openness 0.5). Here the final
+network played six other settings of the same generator, 64 maps each, against three Rust sisterbottinas.
+**Simulator**, fixed timing, seeds 95000-95063, seats rotated. Points ahead of the sisterbottinas' mean, 95 % t-intervals:
+
+| Map style (`generate:` setting) | Network alone | 16 tries per move | Wins of 64, 16 tries | Mean placement, 16 tries | Caught per game, alone → 16 tries |
+|---|---|---|---|---|---|
+| Competition (`51\|6\|0.0\|0.5`) | +77k [+51k, +103k] | +102k [+78k, +127k] | 44 | 1.52 | 0.70 → 0.25 |
+| Small (`31\|6\|0.0\|0.5`) | +80k [+65k, +95k] | +137k [+116k, +157k] | 58 | 1.11 | 1.97 → 0.70 |
+| Large (`71\|6\|0.0\|0.5`) | +61k [+33k, +89k] | +110k [+83k, +136k] | 43 | 1.48 | 0.30 → 0.17 |
+| Few junctions (`51\|6\|0.0\|0.0`) | +30k [+5k, +55k] | +80k [+56k, +105k] | 39 | 1.70 | 2.33 → 1.11 |
+| Many junctions (`51\|6\|0.0\|1.0`) | +76k [+48k, +105k] | +93k [+63k, +122k] | 35 | 1.69 | 0.38 → 0.06 |
+| Straighter corridors (`51\|6\|0.9\|0.5`) | +73k [+46k, +99k] | +111k [+84k, +138k] | 42 | 1.59 | 0.50 → 0.08 |
+| No wrap-around exits (`51\|0\|0.0\|0.5`) | +57k [+30k, +84k] | +103k [+77k, +129k] | 43 | 1.53 | 0.81 → 0.33 |
+
+- **It leads on every style,** with and without search.
+- **Few junctions is the network's weak spot:** 47k ± 36k less than on competition maps. With 16 tries the gap is
+  22k ± 35k, no longer clear.
+- **Search clearly helps on five of the six new styles.** Paired per map, 16 tries add +57k ± 28k on small maps,
+  +50k ± 32k with few junctions, +49k ± 36k on large maps, +46k ± 38k without exits and +38k ± 36k with straighter
+  corridors. With many junctions (+16k ± 44k) and on competition maps (+26k ± 34k) the gain is not clear.
+- **The simulator is exact here too:** 48 lockstep games against the C# engine (8 per new style, 96,000 ticks), 0
+  mismatches.
+
+**Why it matters:** the network sees an 11×11 crop and distances, not the whole map, and the search plays the real
+rules, so little is tied to one map.
+
+**Caveats:** simulator only, and one opponent, which also filled one seat in ten in training. 16 tries is far below the
+150 ms bot's 650. All maps come from the same generator, so all are mirror-symmetric. Hand-drawn maps, other rules,
+UCT, macro MCTS and beam were not tested on these styles.
+
+**Data:** `runs/arena/az-maps/` (`summarize.py` prints the tables, `lockstep/` has the engine comparison);
+competition style: `runs/arena/az-final/vs-sister-{policy1,sims16}`.
 
 <!--
 How to add an entry: append it here, above "## Pending" (newest last), then update the headline table.
